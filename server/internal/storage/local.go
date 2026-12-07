@@ -350,6 +350,18 @@ func (s *LocalStorage) GetFilePath(key string) string {
 // touch files outside the upload dir. filepath.IsLocal treats backslashes as
 // ordinary filename characters on Unix; that is intentional because only the
 // platform path separator can traverse directories.
+
+// isUnder reports whether target resolves to a path inside dir (or equal to
+// it). Both inputs are passed through filepath.Clean so trailing slashes and
+// "." segments don't fool the comparison.
+func isUnder(dir, target string) bool {
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(target))
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func (s *LocalStorage) resolve(key string) (string, error) {
 	if key == "" || !filepath.IsLocal(key) {
 		return "", fmt.Errorf("local storage: invalid key %q", key)

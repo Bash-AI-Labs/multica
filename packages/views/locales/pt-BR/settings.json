@@ -1082,6 +1082,32 @@
       "granted": "Este navegador pode exibir banners de notificação.",
       "denied": "Bloqueado pelo seu navegador. Ative as notificações para este site nas configurações do navegador.",
       "enabled_badge": "Ativado"
+    },
+    "delivery": {
+      "title": "Entrega",
+      "description": "Envie para fora do Multica as notificações não lidas da Caixa de entrada.",
+      "email": {
+        "label": "Notificações por e-mail",
+        "description": "Notificações da Caixa de entrada ainda não lidas após 10 minutos"
+      },
+      "google_chat": {
+        "label": "Google Chat",
+        "description": "Publique as mesmas notificações não lidas em um espaço do Google Chat.",
+        "input_label": "URL do webhook do Google Chat",
+        "placeholder": "https://chat.googleapis.com/v1/spaces/...",
+        "how_to": "Espaço do Google Chat → Apps e integrações → Webhooks → Adicionar webhook → copiar URL. Ao salvar, uma mensagem de teste é enviada ao espaço.",
+        "connecting": "Conectando...",
+        "connected": "Conectado ao espaço {{space}}",
+        "invalid_url": "Insira uma URL de webhook do Google Chat que comece com https://chat.googleapis.com/v1/spaces/.",
+        "missing_credentials": "A URL do webhook precisa incluir key e token. Copie a URL completa do Google Chat.",
+        "connection_failed": "Não foi possível conectar ao Google Chat. Verifique a URL do webhook e tente novamente.",
+        "remove_title": "Remover o webhook do Google Chat?",
+        "remove_description": "As notificações vão parar. Para reconectar, copie novamente a URL do webhook no Google Chat.",
+        "save": "Salvar",
+        "cancel": "Cancelar",
+        "replace": "Substituir",
+        "remove": "Remover"
+      }
     }
   },
   "tokens": {

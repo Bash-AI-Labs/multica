@@ -944,6 +944,7 @@
       "source_comment_source": "De uma thread de comentários",
       "source_trigger_owner": "Criador do acionador da automação",
       "source_rule_owner": "Publicador da regra da automação",
+      "source_plugin_installer": "Quem instalou o plugin",
       "source_owner_fallback": "Atribuída ao proprietário do agente (padrão)",
       "source_backfill": "Atribuição histórica",
       "source_unattributed": "Nenhum membro responsável encontrado"

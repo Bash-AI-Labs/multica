@@ -271,7 +271,7 @@ func TestAuth_TaskTokenWorkspaceSelectorLogOmitsValue(t *testing.T) {
 	logs := withCapturedLogs(t)
 	const rejectedValue = "0c0c0c0c-0000-4000-8000-00000000000c"
 
-	handler := Auth(db.New(&fakeTaskTokenDB{t: t}), nil, nil, nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	handler := Auth(db.New(&fakeTaskTokenDB{t: t}), nil, nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("handler must not run when selector conflicts")
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/api/projects", nil)
