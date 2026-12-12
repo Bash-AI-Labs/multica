@@ -78,6 +78,7 @@ func TestVCSWebhook_GitlabMergeRequestDiffStats(t *testing.T) {
 				tc.respond(w, r)
 			}))
 			defer gitlab.Close()
+			withVCSPrivateURL(t, gitlab.URL)
 			connID := seedVCSConnection(t, ctx, box, "gitlab", gitlab.URL)
 			t.Cleanup(func() { cleanupVCS(ctx, "") })
 			if tc.noToken {
@@ -135,6 +136,7 @@ func TestVCSWebhook_GitlabFailedStatsLookupKeepsStoredCounts(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"project":{"mergeRequest":{"diffStatsSummary":{"additions":26,"deletions":2,"fileCount":3}}}}}`))
 	}))
 	defer gitlab.Close()
+	withVCSPrivateURL(t, gitlab.URL)
 	connID := seedVCSConnection(t, ctx, box, "gitlab", gitlab.URL)
 	t.Cleanup(func() { cleanupVCS(ctx, "") })
 

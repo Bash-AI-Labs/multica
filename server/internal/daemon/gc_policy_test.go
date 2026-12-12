@@ -94,6 +94,7 @@ func setupRemoteAndBareCache(t *testing.T, workspacesRoot, wsID string) (string,
 	}
 	runGitForGC(t, remoteDir, "add", "README.md")
 	runGitForGC(t, remoteDir, "-c", "commit.gpgsign=false", "commit", "-m", "initial")
+	t.Cleanup(repocache.TrustLocalRepositoryForTesting(remoteDir))
 
 	cache := repocache.New(filepath.Join(workspacesRoot, reposDirName), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := cache.Sync(wsID, []repocache.RepoInfo{{URL: remoteDir}}); err != nil {
@@ -736,6 +737,7 @@ func TestInspectCheckoutGitState_PartialCloneSkipsGitCherryNoNetworkFetch(t *tes
 	runGitForGC(t, srcDir, "add", "a.txt")
 	runGitForGC(t, srcDir, "-c", "commit.gpgsign=false", "commit", "-m", "init")
 	remoteURL := "file://" + srcDir
+	t.Cleanup(repocache.TrustLocalRepositoryForTesting(remoteURL))
 
 	d := newGCTestDaemon(t, http.NewServeMux())
 	cache := repocache.New(filepath.Join(d.cfg.WorkspacesRoot, reposDirName), slog.New(slog.NewTextHandler(io.Discard, nil)))

@@ -283,6 +283,7 @@ func TestSyncPartialCloneFallsBackWhenRemoteDisallowsFilter(t *testing.T) {
 		run("-C", dir, "-c", "commit.gpgsign=false", "commit", "-m", "add "+name)
 	}
 	sourceRepo := "file://" + dir
+	t.Cleanup(TrustLocalRepositoryForTesting(sourceRepo))
 
 	cache := New(t.TempDir(), testLogger())
 	cache.SetPartialClone(true)
@@ -331,6 +332,7 @@ func TestRunGitFetchPrunesDeletedRemoteBranches(t *testing.T) {
 	run("-C", srcDir, "add", "a.txt")
 	run("-C", srcDir, "-c", "commit.gpgsign=false", "commit", "-m", "initial")
 	run("-C", srcDir, "branch", "feat/ephemeral")
+	t.Cleanup(TrustLocalRepositoryForTesting(srcDir))
 
 	cache := New(t.TempDir(), testLogger())
 	if err := cache.Sync("ws-1", []RepoInfo{{URL: srcDir}}); err != nil {

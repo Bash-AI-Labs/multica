@@ -879,7 +879,7 @@ func gitCloneBareWithOptionsContext(ctx context.Context, url, dest string, parti
 			}
 			_ = clearPromisorConfigContext(ctx, dest)
 		}
-		return finishBareCloneContext(ctx, dest)
+		return finishBareCloneContext(ctx, url, dest)
 	}
 	return gitCloneBareFullContext(ctx, url, dest)
 }
@@ -891,10 +891,10 @@ func gitCloneBareFullContext(ctx context.Context, url, dest string) error {
 		os.RemoveAll(dest)
 		return fmt.Errorf("git clone --bare: %s: %w", strings.TrimSpace(string(out)), err)
 	}
-	return finishBareCloneContext(ctx, dest)
+	return finishBareCloneContext(ctx, url, dest)
 }
 
-func finishBareCloneContext(ctx context.Context, dest string) error {
+func finishBareCloneContext(ctx context.Context, url, dest string) error {
 	// Record the CA bundle before the refspec migration below fetches again.
 	if err := configureRepoCABundleContext(ctx, dest); err != nil {
 		os.RemoveAll(dest)
@@ -1230,6 +1230,7 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 	if err != nil {
 		return nil, fmt.Errorf("resolve repository checkout path: %w", err)
 	}
+	dirName := filepath.Base(worktreePath)
 
 	if reason := orphanedWorktreeReason(worktreePath); reason != "" {
 		movedTo, err := moveAside(worktreePath)

@@ -316,7 +316,7 @@ const gitlabStatsTimeout = 3 * time.Second
 //
 // Errors carry a fixed category and at most the HTTP status: a GraphQL error
 // message can quote content from a private project, so it is never returned.
-func (gitlabProvider) PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, token string) (PullRequestStats, error) {
+func (gitlabProvider) PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, token string, options ValidationOptions) (PullRequestStats, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitlabStatsTimeout)
 	defer cancel()
 	payload, err := json.Marshal(map[string]any{
@@ -329,15 +329,22 @@ func (gitlabProvider) PullRequestStats(ctx context.Context, instanceURL, owner, 
 	if err != nil {
 		return PullRequestStats{}, errors.New("gitlab: encode stats query failed")
 	}
-	endpoint := NormalizeInstanceURL(instanceURL) + "/api/graphql"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	endpoint, err := validationEndpoint(instanceURL, "/api/graphql")
+	if err != nil {
+		return PullRequestStats{}, errors.New("gitlab: build stats endpoint failed")
+	}
+	client, err := httptransport.NewRestrictedClient(endpoint, gitlabStatsTimeout, options.AllowPrivate)
+	if err != nil {
+		return PullRequestStats{}, errors.New("gitlab: build stats client failed")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
 	if err != nil {
 		return PullRequestStats{}, errors.New("gitlab: build stats request failed")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	resp, err := httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return PullRequestStats{}, errors.New("gitlab: stats request failed")
 	}

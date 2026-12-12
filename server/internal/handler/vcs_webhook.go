@@ -217,7 +217,9 @@ func (h *Handler) fillVCSPullRequestStats(ctx context.Context, conn db.VcsConnec
 	if err != nil || token == "" {
 		return ev
 	}
-	stats, err := fetcher.PullRequestStats(ctx, conn.InstanceUrl, ev.RepoOwner, ev.RepoName, ev.Number, token)
+	stats, err := fetcher.PullRequestStats(ctx, conn.InstanceUrl, ev.RepoOwner, ev.RepoName, ev.Number, token, vcs.ValidationOptions{
+		AllowPrivate: vcs.PrivateNetworkAllowed(conn.InstanceUrl, h.cfg.VCSPrivateURLs),
+	})
 	if err != nil {
 		// err holds a fixed category and at most an HTTP status, never
 		// provider response content.

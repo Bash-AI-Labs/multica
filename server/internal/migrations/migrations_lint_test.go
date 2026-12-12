@@ -18,10 +18,14 @@ func TestMigrationNumericPrefixesAreUnique(t *testing.T) {
 	// From 129 onward, keep the numeric sequence unique so release tooling and
 	// operators can identify one schema change unambiguously by its number.
 	const firstUniqueMigrationNumber = 129
+	// Fork-only migrations created before this rule reached the fork. They are
+	// applied in production under these names, and the runner keys migrations by
+	// full basename, so renumbering would re-run them. Never add to this list.
+	forkLegacyDuplicateStems := map[string]bool{"157_agent_model_drop_not_null": true}
 	stemByNumber := make(map[int]string)
 	for _, file := range files {
 		stem, _, ok := splitMigrationFilename(filepath.Base(file))
-		if !ok {
+		if !ok || forkLegacyDuplicateStems[stem] {
 			continue
 		}
 		prefix, _, ok := strings.Cut(stem, "_")

@@ -44,6 +44,7 @@ func createMonorepoFixture(t *testing.T) string {
 	}
 	mustGit("add", ".")
 	mustGit("commit", "-m", "initial monorepo")
+	t.Cleanup(TrustLocalRepositoryForTesting(src))
 	return src
 }
 

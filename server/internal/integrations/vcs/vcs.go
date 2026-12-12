@@ -149,7 +149,7 @@ type RepositoryAccessChecker interface {
 // additions/deletions/changed-files fields, so without a lookup every GitLab
 // row stores 0/0/0 and the UI hides the "+x -y" segment.
 type PullRequestStatsFetcher interface {
-	PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, token string) (PullRequestStats, error)
+	PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, token string, options ValidationOptions) (PullRequestStats, error)
 }
 
 // PullRequestStats is the diff summary returned by PullRequestStatsFetcher.

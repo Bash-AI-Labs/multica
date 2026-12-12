@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,7 +85,12 @@ func TestSupplementHooksStayOutOfLocalWorktreeCommits(t *testing.T) {
 			if err := execenv.ExcludeRuntimeFilesFromGit(agentEnv, worktree, envRoot, patterns...); err != nil {
 				t.Fatal(err)
 			}
-			if agentEnv["GIT_CONFIG_COUNT"] != "1" {
+			// Daemons started earlier in this test binary export process-wide
+			// safe.directory/safe.bareRepository overrides
+			// (repocache.EnsureSafeGitConfigEnv), so the excludes file takes the
+			// next free GIT_CONFIG index.
+			inherited, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
+			if agentEnv["GIT_CONFIG_COUNT"] != strconv.Itoa(inherited+1) {
 				t.Fatalf("one core.excludesFile override expected, got %v", agentEnv)
 			}
 

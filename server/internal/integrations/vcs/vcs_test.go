@@ -468,7 +468,7 @@ func TestGitlabPullRequestStats(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"project":{"mergeRequest":{"diffStatsSummary":{"additions":26,"deletions":2,"fileCount":3}}}}}`))
 	}))
 	defer srv.Close()
-	got, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group/sub", "repo", 7, "tok")
+	got, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group/sub", "repo", 7, "tok", ValidationOptions{AllowPrivate: true})
 	if err != nil || got != (PullRequestStats{Additions: 26, Deletions: 2, ChangedFiles: 3}) {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
@@ -489,7 +489,7 @@ func TestGitlabPullRequestStatsErrorsOmitResponseContent(t *testing.T) {
 		func(w http.ResponseWriter) { _, _ = w.Write([]byte(secret)) },
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w) }))
-		_, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group", "repo", 7, "tok")
+		_, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group", "repo", 7, "tok", ValidationOptions{AllowPrivate: true})
 		srv.Close()
 		if err == nil {
 			t.Fatal("expected an error")
