@@ -54,8 +54,10 @@ ARG NEXT_PUBLIC_APP_VERSION=dev
 ENV NEXT_PUBLIC_APP_VERSION=$NEXT_PUBLIC_APP_VERSION
 ENV STANDALONE=true
 
-# Build the web app (standalone output for minimal runtime). Next's build
-# outgrows Node's default ~2 GB heap inside an 8 GB Docker Desktop VM.
+# Build the web app (standalone output for minimal runtime). Raise the V8 heap
+# for `next build` only; scoped to this RUN so it never reaches the runtime
+# image. Upstream uses 6 GB; this fork defaults to 4 GB so the build fits an
+# 8 GB Docker Desktop VM.
 ARG WEB_BUILD_MAX_OLD_SPACE_MB=4096
 RUN NODE_OPTIONS="--max-old-space-size=${WEB_BUILD_MAX_OLD_SPACE_MB}" pnpm --filter @multica/web build
 
@@ -83,6 +85,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 # Ship the license and attribution notices with the image (LICENSE condition 1b)
 COPY --chown=nextjs:nodejs LICENSE NOTICE ./
+COPY --chown=nextjs:nodejs packages/ee/LICENSE ./packages/ee/LICENSE
 
 USER nextjs
 

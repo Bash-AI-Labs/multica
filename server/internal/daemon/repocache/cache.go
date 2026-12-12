@@ -17,9 +17,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/daemon/processtree"
+	"github.com/multica-ai/multica/server/internal/daemon/worktreemat"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/redact"
 )
@@ -223,8 +225,9 @@ type Cache struct {
 	// hold its lock — git's own lockfiles (packed-refs.lock, config.lock,
 	// worktree admin dirs) don't tolerate parallel mutations on the same
 	// repo. Separate repos are independent and run concurrently.
-	repoLocks sync.Map // barePath -> *repoLock
-	caMu      sync.Mutex
+	repoLocks    sync.Map // barePath -> *repoLock
+	caMu         sync.Mutex
+	partialClone atomic.Bool
 }
 
 // ErrRepoBusy means a foreground checkout could not acquire its repository
@@ -360,6 +363,18 @@ func New(root string, logger *slog.Logger) *Cache {
 	return &Cache{root: root, logger: logger, renameCache: os.Rename}
 }
 
+// SetPartialClone configures whether newly cloned bare caches attempt
+// `--filter=blob:none` partial clones (with automatic fallback to a full clone
+// when the remote does not support object filtering).
+func (c *Cache) SetPartialClone(enabled bool) {
+	c.partialClone.Store(enabled)
+}
+
+// PartialCloneEnabled reports whether new bare clones request `--filter=blob:none`.
+func (c *Cache) PartialCloneEnabled() bool {
+	return c.partialClone.Load()
+}
+
 // lockForRepo returns the mutex dedicated to the given bare repo path. See
 // the Cache.repoLocks field comment for semantics.
 func (c *Cache) lockForRepo(barePath string) *repoLock {
@@ -492,8 +507,8 @@ func (c *Cache) SyncContext(ctx context.Context, workspaceID string, repos []Rep
 			}
 		} else {
 			// Not cached — bare clone.
-			c.logger.Info("repo cache: cloning", "url", repo.URL, "path", barePath)
-			if err := gitCloneBareContext(ctx, repo.URL, barePath); err != nil {
+			c.logger.Info("repo cache: cloning", "url", repo.URL, "path", barePath, "partial_clone", c.partialClone.Load())
+			if err := gitCloneBareWithOptionsContext(ctx, repo.URL, barePath, c.partialClone.Load(), c.logger); err != nil {
 				c.logger.Error("repo cache: clone failed", "url", repo.URL, "error", err)
 				if firstErr == nil {
 					firstErr = err
@@ -834,15 +849,52 @@ func recordCacheOriginURL(barePath, repoURL string) error {
 const modernFetchRefspec = "+refs/heads/*:refs/remotes/origin/*"
 
 func gitCloneBareContext(ctx context.Context, url, dest string) error {
+	return gitCloneBareWithOptionsContext(ctx, url, dest, false, nil)
+}
+
+func gitCloneBareWithOptionsContext(ctx context.Context, url, dest string, partialClone bool, logger *slog.Logger) error {
 	if err := validateRepositoryURL(url); err != nil {
 		return fmt.Errorf("invalid repository URL: %w", err)
 	}
+	if partialClone {
+		args := append(caCloneArgs(), "clone", "--bare", "--filter="+partialCloneFilter, "--", url, dest)
+		out, err := runGitCombinedOutputContext(ctx, args...)
+		if err != nil {
+			os.RemoveAll(dest)
+			if ctx.Err() == nil && isPartialCloneUnsupportedOutput(string(out)) {
+				if logger != nil {
+					logger.Info("repo cache: remote rejected partial clone, falling back to full bare clone", "url", url)
+				}
+				return gitCloneBareFullContext(ctx, url, dest)
+			}
+			return fmt.Errorf("git clone --bare --filter=%s: %s: %w", partialCloneFilter, strings.TrimSpace(string(out)), err)
+		}
+		// Some servers ignore --filter without failing the clone while Git
+		// still records promisor config in the destination repo. Clear those
+		// keys when Git reports the filter was ignored so isPartialClone stays
+		// accurate and later operations do not treat a full clone as partial.
+		if isPartialCloneIgnoredOutput(string(out)) {
+			if logger != nil {
+				logger.Info("repo cache: remote ignored partial clone filter, continuing with full bare clone", "url", url)
+			}
+			_ = clearPromisorConfigContext(ctx, dest)
+		}
+		return finishBareCloneContext(ctx, dest)
+	}
+	return gitCloneBareFullContext(ctx, url, dest)
+}
+
+func gitCloneBareFullContext(ctx context.Context, url, dest string) error {
 	args := append(caCloneArgs(), "clone", "--bare", "--", url, dest)
 	if out, err := runGitCombinedOutputContext(ctx, args...); err != nil {
 		// Clean up partial clone.
 		os.RemoveAll(dest)
 		return fmt.Errorf("git clone --bare: %s: %w", strings.TrimSpace(string(out)), err)
 	}
+	return finishBareCloneContext(ctx, dest)
+}
+
+func finishBareCloneContext(ctx context.Context, dest string) error {
 	// Record the CA bundle before the refspec migration below fetches again.
 	if err := configureRepoCABundleContext(ctx, dest); err != nil {
 		os.RemoveAll(dest)
@@ -859,6 +911,30 @@ func gitCloneBareContext(ctx context.Context, url, dest string) error {
 	if err := recordCacheOriginURL(dest, url); err != nil {
 		os.RemoveAll(dest)
 		return fmt.Errorf("record repository origin: %w", err)
+	}
+	return nil
+}
+
+func isPartialCloneUnsupportedOutput(output string) bool {
+	lower := strings.ToLower(output)
+	return strings.Contains(lower, "filter") &&
+		(strings.Contains(lower, "not supported") ||
+			strings.Contains(lower, "unsupported") ||
+			strings.Contains(lower, "not recognized") ||
+			strings.Contains(lower, "allowfilter") ||
+			strings.Contains(lower, "invalid filter") ||
+			strings.Contains(lower, "does not support"))
+}
+
+func isPartialCloneIgnoredOutput(output string) bool {
+	lower := strings.ToLower(output)
+	return strings.Contains(lower, "filtering not recognized by server") ||
+		strings.Contains(lower, "--filter is ignored")
+}
+
+func clearPromisorConfigContext(ctx context.Context, repoPath string) error {
+	for _, key := range []string{"remote.origin.promisor", "remote.origin.partialclonefilter"} {
+		_ = runGitContext(ctx, "-C", repoPath, "config", "--unset-all", key)
 	}
 	return nil
 }
@@ -893,14 +969,14 @@ func gitFetchContext(ctx context.Context, barePath string) error {
 	return nil
 }
 
-// runGitFetch is the raw `git fetch origin` wrapper. Callers should go through
-// gitFetch, which migrates legacy caches first.
+// runGitFetch is the raw `git fetch --prune origin` wrapper. Callers should go
+// through gitFetch, which migrates legacy caches first.
 func runGitFetch(barePath string) error {
 	return runGitFetchContext(context.Background(), barePath)
 }
 
 func runGitFetchContext(ctx context.Context, barePath string) error {
-	if out, err := runGitCombinedOutputContext(ctx, "-C", barePath, "fetch", "origin"); err != nil {
+	if out, err := runGitCombinedOutputContext(ctx, "-C", barePath, "fetch", "--prune", "origin"); err != nil {
 		return fmt.Errorf("git fetch: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	return nil
@@ -996,6 +1072,18 @@ type WorktreeParams struct {
 	// unpushed commits. Without it, an existing checkout that holds work or is
 	// already on this task's branch is kept as it is.
 	Fresh bool
+	// WorkspacesRoot is the daemon's workspaces root directory, used to locate
+	// lockfile-matched sibling worktree donors for copy-on-write dependency
+	// materialization on newly created checkouts.
+	WorkspacesRoot string
+	// SparsePaths optionally restricts the worktree to Git cone-mode sparse
+	// checkout for these repository-relative directories (plus root files).
+	// Empty means a standard full checkout.
+	SparsePaths []string
+	// GitIdentity configures worktree-private Managed Bot identity, dynamic
+	// remote credentials, and per-worktree Co-authored-by trailer (MUL-10855).
+	// Nil preserves host compatibility identity.
+	GitIdentity *GitIdentityConfig
 }
 
 // WorktreeResult describes a successfully created worktree.
@@ -1015,6 +1103,9 @@ type WorktreeResult struct {
 	// the checkout was based on what the cache already held, so it may be
 	// behind the remote. It carries the redacted git error for the caller.
 	FetchError string `json:"fetch_error,omitempty"`
+	// SparsePaths lists the active cone-mode sparse-checkout directories when
+	// the resulting checkout is sparse. Omitted for full checkouts.
+	SparsePaths []string `json:"sparse_paths,omitempty"`
 }
 
 // Reasons CreateWorktree keeps an existing checkout, reported in
@@ -1043,6 +1134,10 @@ func (c *Cache) CreateWorktree(params WorktreeParams) (*WorktreeResult, error) {
 func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams) (*WorktreeResult, error) {
 	if _, err := repositoryCachePath(c.root, params.WorkspaceID, params.RepoURL); err != nil {
 		return nil, fmt.Errorf("invalid repository checkout request: %w", err)
+	}
+	sparsePaths, err := NormalizeSparsePaths(params.SparsePaths)
+	if err != nil {
+		return nil, err
 	}
 
 	// Serialize concurrent CreateWorktree calls on the same bare repo. Git's
@@ -1162,7 +1257,7 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 	// that omits the mode hint. This also makes provider transitions on a reused
 	// workdir backward compatible.
 	if params.IsolatedGitMetadata || isIsolatedCheckoutContext(ctx, worktreePath) {
-		result, err := c.createOrUpdateIsolatedCheckoutContext(
+		result, err := c.createOrUpdateIsolatedCheckoutWithSparseContext(
 			ctx,
 			barePath,
 			params.RepoURL,
@@ -1170,18 +1265,23 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 			branchName,
 			baseRef,
 			params.Fresh,
+			sparsePaths,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("create isolated checkout: %w", err)
 		}
 
-		if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath); err != nil {
+		if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath, params.GitIdentity); err != nil {
 			return nil, fmt.Errorf("isolate checkout Git identity: %w", err)
 		}
 		excludeAgentFilesContext(ctx, barePath, worktreePath)
 		c.applyCoAuthoredBySettingContext(ctx, barePath, worktreePath, params)
 		if err := ctx.Err(); err != nil {
 			return nil, context.Cause(ctx)
+		}
+
+		if result.Kept == "" {
+			c.materializeWorktreeDeps(ctx, params, barePath, dirName, worktreePath)
 		}
 
 		result.FetchError = fetchErr
@@ -1195,12 +1295,12 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 		if err := validateLinkedWorktreeContext(ctx, barePath, worktreePath); err != nil {
 			return nil, fmt.Errorf("validate existing worktree: %w", err)
 		}
-		result, err := updateExistingCheckoutContext(ctx, worktreePath, branchName, baseRef, params.Fresh)
+		result, err := updateExistingCheckoutContext(ctx, barePath, worktreePath, branchName, baseRef, params.Fresh, sparsePaths)
 		if err != nil {
 			return nil, fmt.Errorf("update existing worktree: %w", err)
 		}
 
-		if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath); err != nil {
+		if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath, params.GitIdentity); err != nil {
 			return nil, fmt.Errorf("isolate checkout Git identity: %w", err)
 		}
 		excludeAgentFilesContext(ctx, barePath, worktreePath)
@@ -1220,15 +1320,15 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 		return result, nil
 	}
 
-	// Create a new worktree. createWorktreeContext may rename the branch to avoid
+	// Create a new worktree. createWorktreeWithSparseContext may rename the branch to avoid
 	// collisions with stale per-task refs left over from previous runs.
-	actualBranch, err := createWorktreeContext(ctx, barePath, worktreePath, branchName, baseRef)
+	actualBranch, err := createWorktreeWithSparseContext(ctx, barePath, worktreePath, branchName, baseRef, sparsePaths)
 	if err != nil {
 		return nil, fmt.Errorf("create worktree: %w", err)
 	}
 
 	// Exclude agent context files from git tracking.
-	if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath); err != nil {
+	if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath, params.GitIdentity); err != nil {
 		return nil, fmt.Errorf("isolate checkout Git identity: %w", err)
 	}
 	excludeAgentFilesContext(ctx, barePath, worktreePath)
@@ -1241,18 +1341,72 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 		return nil, context.Cause(ctx)
 	}
 
+	c.materializeWorktreeDeps(ctx, params, barePath, dirName, worktreePath)
+
 	c.logger.Info("repo checkout: worktree created",
 		"url", params.RepoURL,
 		"path", worktreePath,
 		"branch", actualBranch,
 		"base", baseRef,
+		"sparse_paths", sparsePaths,
 	)
 
 	return &WorktreeResult{
-		Path:       worktreePath,
-		BranchName: actualBranch,
-		FetchError: fetchErr,
+		Path:        worktreePath,
+		BranchName:  actualBranch,
+		FetchError:  fetchErr,
+		SparsePaths: sparsePaths,
 	}, nil
+}
+
+// materializeWorktreeDeps populates configured gitignored dependencies/caches
+// (`.multica/worktree.toml` or `.worktreeinclude`) into a freshly created
+// worktree. CoW paths are cloned from a lockfile-matched sibling worktree of
+// the same repository in WorkspacesRoot; explicit shared paths link to the
+// daemon-managed `<barePath>.shared` directory when present.
+func (c *Cache) materializeWorktreeDeps(ctx context.Context, params WorktreeParams, barePath, dirName, worktreePath string) {
+	cfg, err := worktreemat.LoadConfig(worktreePath)
+	if err != nil || cfg.IsEmpty() {
+		return
+	}
+
+	var cowSource string
+	if params.WorkspacesRoot != "" && len(cfg.Cow) > 0 {
+		cowSource = worktreemat.FindSiblingDonor(params.WorkspacesRoot, params.WorkspaceID, dirName, worktreePath, cfg.Cow)
+	}
+
+	var sharedSource string
+	if len(cfg.Shared) > 0 {
+		candidate := barePath + ".shared"
+		if info, statErr := os.Stat(candidate); statErr == nil && info.IsDir() {
+			sharedSource = candidate
+		}
+	}
+
+	if cowSource == "" && sharedSource == "" {
+		return
+	}
+
+	res, matErr := worktreemat.Materialize(ctx, worktreemat.MaterializeOptions{
+		WorktreeDir:     worktreePath,
+		CowSourceDir:    cowSource,
+		SharedSourceDir: sharedSource,
+		Logger:          c.logger,
+	})
+	if matErr != nil {
+		return
+	}
+	if len(res.Cloned) > 0 || len(res.Copied) > 0 || len(res.Linked) > 0 || len(res.BudgetExceeded) > 0 {
+		c.logger.Info("repo checkout: materialized worktree paths",
+			"url", params.RepoURL,
+			"path", worktreePath,
+			"donor", cowSource,
+			"cloned", len(res.Cloned),
+			"copied", len(res.Copied),
+			"linked", len(res.Linked),
+			"budget_exceeded", len(res.BudgetExceeded),
+		)
+	}
 }
 
 // logCheckoutReady logs how CreateWorktree left an existing or isolated
@@ -1285,6 +1439,10 @@ const (
 )
 
 func (c *Cache) createOrUpdateIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef string, fresh bool) (*WorktreeResult, error) {
+	return c.createOrUpdateIsolatedCheckoutWithSparseContext(ctx, barePath, repoURL, checkoutPath, branchName, baseRef, fresh, nil)
+}
+
+func (c *Cache) createOrUpdateIsolatedCheckoutWithSparseContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef string, fresh bool, sparsePaths []string) (*WorktreeResult, error) {
 	baseCommit, err := resolveCommitContext(ctx, barePath, baseRef)
 	if err != nil {
 		return nil, err
@@ -1313,7 +1471,7 @@ func (c *Cache) createOrUpdateIsolatedCheckoutContext(ctx context.Context, bareP
 		if err := syncIsolatedCheckoutRefsContext(ctx, barePath, checkoutPath, baseRef); err != nil {
 			return nil, err
 		}
-		result, err := updateExistingCheckoutContext(ctx, checkoutPath, branchName, baseCommit, fresh)
+		result, err := updateExistingCheckoutContext(ctx, "", checkoutPath, branchName, baseCommit, fresh, sparsePaths)
 		if err != nil || result.Kept != "" {
 			return result, err
 		}
@@ -1344,6 +1502,9 @@ func (c *Cache) createOrUpdateIsolatedCheckoutContext(ctx context.Context, bareP
 		}
 		if !fresh {
 			if state.Kept = keepReason(state, branchName); state.Kept != "" {
+				if activeSparse, sparseErr := readSparseCheckoutPathsContext(ctx, checkoutPath); sparseErr == nil {
+					state.SparsePaths = activeSparse
+				}
 				return state, nil
 			}
 		}
@@ -1360,11 +1521,11 @@ func (c *Cache) createOrUpdateIsolatedCheckoutContext(ctx context.Context, bareP
 		return nil, fmt.Errorf("stat checkout path: %w", err)
 	}
 
-	actualBranch, err := createIsolatedCheckoutContext(ctx, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch)
+	actualBranch, err := createIsolatedCheckoutContext(ctx, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, sparsePaths)
 	if err != nil {
 		return nil, err
 	}
-	return &WorktreeResult{Path: checkoutPath, BranchName: actualBranch}, nil
+	return &WorktreeResult{Path: checkoutPath, BranchName: actualBranch, SparsePaths: sparsePaths}, nil
 }
 
 // CheckoutBelongsTo reports whether path holds a Multica checkout of the
@@ -1485,10 +1646,10 @@ func localCloneArgs(goos, barePath, checkoutPath string) []string {
 // non-empty carryBranch names a cache branch to import as a local branch of
 // the same name — the branch of the linked worktree this checkout replaces.
 func createIsolatedCheckout(barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string) (_ string, retErr error) {
-	return createIsolatedCheckoutContext(context.Background(), barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch)
+	return createIsolatedCheckoutContext(context.Background(), barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, nil)
 }
 
-func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string) (_ string, retErr error) {
+func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string, sparsePaths []string) (_ string, retErr error) {
 	if out, err := runGitCombinedOutputContext(
 		ctx,
 		localCloneArgs(runtime.GOOS, barePath, checkoutPath)...,
@@ -1534,6 +1695,15 @@ func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, check
 	// cache refs and selected base before trying to check it out.
 	if err := syncIsolatedCheckoutRefsContext(ctx, barePath, checkoutPath, baseRef); err != nil {
 		return "", err
+	}
+
+	// Configure sparse checkout before the first working-tree checkout so
+	// excluded directories are never materialized (and never lazily fetched
+	// from a blobless promisor remote).
+	if len(sparsePaths) > 0 {
+		if err := sparseCheckoutApplier(ctx, checkoutPath, sparsePaths); err != nil {
+			return "", err
+		}
 	}
 
 	if out, err := runGitCombinedOutputContext(ctx, "-C", checkoutPath, "checkout", "--detach", baseCommit); err != nil {
@@ -1752,7 +1922,14 @@ func gitRefExistsContext(ctx context.Context, repoPath, ref string) bool {
 	return runGitContext(ctx, "-C", repoPath, "rev-parse", "--verify", "--quiet", "--end-of-options", ref) == nil
 }
 
+// sparseCheckoutApplier is indirected for deterministic rollback testing.
+var sparseCheckoutApplier = applySparseCheckoutContext
+
 func createWorktreeContext(ctx context.Context, gitRoot, worktreePath, branchName, baseRef string) (string, error) {
+	return createWorktreeWithSparseContext(ctx, gitRoot, worktreePath, branchName, baseRef, nil)
+}
+
+func createWorktreeWithSparseContext(ctx context.Context, gitRoot, worktreePath, branchName, baseRef string, sparsePaths []string) (string, error) {
 	// Pre-check: if the worktree path already exists we would get a confusing
 	// "already exists" error from `git worktree add` — which used to be
 	// misclassified as a branch collision, causing the retry to leak branches
@@ -1762,11 +1939,21 @@ func createWorktreeContext(ctx context.Context, gitRoot, worktreePath, branchNam
 		return "", fmt.Errorf("worktree path already exists and is not a valid git worktree: %s", worktreePath)
 	}
 
+	// Enable per-worktree config on the shared bare cache before sparse-checkout
+	// init so core.bare is atomically relocated to config.worktree and sparse
+	// settings stay isolated to this worktree without affecting sibling checkouts.
+	if len(sparsePaths) > 0 {
+		if err := enableWorktreeConfigContext(ctx, gitRoot); err != nil {
+			return "", fmt.Errorf("enable worktree config for sparse checkout: %w", err)
+		}
+	}
+
 	branchExisted, err := worktreeBranchExistsContext(ctx, gitRoot, branchName)
 	if err != nil {
 		return "", err
 	}
-	err = runWorktreeAddContext(ctx, gitRoot, worktreePath, branchName, baseRef)
+	noCheckout := len(sparsePaths) > 0
+	err = runWorktreeAddContext(ctx, gitRoot, worktreePath, branchName, baseRef, noCheckout)
 	if err != nil && isBranchCollisionError(err) {
 		// Branch name collision: append timestamp and retry once.
 		branchName = fmt.Sprintf("%s-%d", branchName, time.Now().Unix())
@@ -1774,7 +1961,15 @@ func createWorktreeContext(ctx context.Context, gitRoot, worktreePath, branchNam
 		if err != nil {
 			return "", err
 		}
-		err = runWorktreeAddContext(ctx, gitRoot, worktreePath, branchName, baseRef)
+		err = runWorktreeAddContext(ctx, gitRoot, worktreePath, branchName, baseRef, noCheckout)
+	}
+	if err == nil && len(sparsePaths) > 0 {
+		err = sparseCheckoutApplier(ctx, worktreePath, sparsePaths)
+		if err == nil {
+			if out, checkoutErr := runGitCombinedOutputContext(ctx, "-C", worktreePath, "checkout", branchName); checkoutErr != nil {
+				err = fmt.Errorf("git checkout sparse worktree: %s: %w", strings.TrimSpace(string(out)), checkoutErr)
+			}
+		}
 	}
 	if err != nil {
 		// A cancelled git is killed before it can clean up, and the leftover
@@ -1914,8 +2109,13 @@ func moveAside(path string) (string, error) {
 	return dest, nil
 }
 
-func runWorktreeAddContext(ctx context.Context, gitRoot, worktreePath, branchName, baseRef string) error {
-	if out, err := runGitCombinedOutputContext(ctx, "-C", gitRoot, "worktree", "add", "-b", branchName, worktreePath, baseRef); err != nil {
+func runWorktreeAddContext(ctx context.Context, gitRoot, worktreePath, branchName, baseRef string, noCheckout bool) error {
+	args := []string{"-C", gitRoot, "worktree", "add"}
+	if noCheckout {
+		args = append(args, "--no-checkout")
+	}
+	args = append(args, "-b", branchName, worktreePath, baseRef)
+	if out, err := runGitCombinedOutputContext(ctx, args...); err != nil {
 		return fmt.Errorf("git worktree add: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 	return nil
@@ -1950,21 +2150,24 @@ func isGitWorktree(path string) bool {
 // is. Only one with nothing to lose — or any, when fresh is set — is moved to a
 // new branch from baseRef. The caller fetches beforehand, so a kept checkout
 // still has current remote refs.
-func updateExistingCheckoutContext(ctx context.Context, path, branchName, baseRef string, fresh bool) (*WorktreeResult, error) {
+func updateExistingCheckoutContext(ctx context.Context, barePath, path, branchName, baseRef string, fresh bool, sparsePaths []string) (*WorktreeResult, error) {
 	if !fresh {
 		state, err := inspectCheckoutContext(ctx, path)
 		if err != nil {
 			return nil, err
 		}
 		if state.Kept = keepReason(state, branchName); state.Kept != "" {
+			if activeSparse, sparseErr := readSparseCheckoutPathsContext(ctx, path); sparseErr == nil {
+				state.SparsePaths = activeSparse
+			}
 			return state, nil
 		}
 	}
-	actualBranch, err := updateExistingWorktreeContext(ctx, path, branchName, baseRef)
+	actualBranch, err := updateExistingWorktreeContext(ctx, barePath, path, branchName, baseRef, sparsePaths)
 	if err != nil {
 		return nil, err
 	}
-	return &WorktreeResult{Path: path, BranchName: actualBranch}, nil
+	return &WorktreeResult{Path: path, BranchName: actualBranch, SparsePaths: sparsePaths}, nil
 }
 
 // keepReason says why an existing checkout must be left as it is, or returns
@@ -2041,7 +2244,7 @@ func isTaskBranch(branch, branchName string) bool {
 	return true
 }
 
-func updateExistingWorktreeContext(ctx context.Context, worktreePath, branchName, baseRef string) (string, error) {
+func updateExistingWorktreeContext(ctx context.Context, barePath, worktreePath, branchName, baseRef string, sparsePaths []string) (string, error) {
 	// Discard any leftover uncommitted changes from the previous task.
 	if out, err := runGitCombinedOutputContext(ctx, "-C", worktreePath, "reset", "--hard"); err != nil {
 		return "", fmt.Errorf("git reset --hard: %s: %w", strings.TrimSpace(string(out)), err)
@@ -2052,25 +2255,45 @@ func updateExistingWorktreeContext(ctx context.Context, worktreePath, branchName
 		return "", fmt.Errorf("git clean -fd: %s: %w", strings.TrimSpace(string(out)), err)
 	}
 
+	// Reconcile sparse checkout state:
+	// - When targeting sparse checkout, enable/set the cone BEFORE switching
+	//   branches so `checkout -b` never materializes excluded directories.
+	// - When targeting a full checkout on a previously sparse worktree, switch
+	//   branches first while sparse and then disable sparse checkout once so the
+	//   target commit's full tree is materialized only once.
+	disableSparseAfterCheckout := false
+	if len(sparsePaths) > 0 {
+		if barePath != "" {
+			if err := enableWorktreeConfigContext(ctx, barePath); err != nil {
+				return "", fmt.Errorf("enable worktree config for sparse checkout: %w", err)
+			}
+		}
+		if err := sparseCheckoutApplier(ctx, worktreePath, sparsePaths); err != nil {
+			return "", err
+		}
+	} else {
+		wasSparse, err := isSparseCheckoutEnabledContext(ctx, worktreePath)
+		if err != nil {
+			return "", err
+		}
+		disableSparseAfterCheckout = wasSparse
+	}
+
 	// Create a new branch from the resolved default-branch ref and switch to
 	// it. baseRef is a ref path returned by getRemoteDefaultBranch — usually
 	// "refs/remotes/origin/<branch>" but may be "refs/heads/<branch>" on a
 	// legacy/migration-pending cache. Either form is valid as a checkout
 	// startpoint.
-	out, err := runGitCombinedOutputContext(ctx, "-C", worktreePath, "checkout", "-b", branchName, baseRef)
-	if err == nil {
-		return branchName, nil
+	actualBranch, err := checkoutNewBranchContext(ctx, worktreePath, branchName, baseRef)
+	if err != nil {
+		return "", err
 	}
-	wrapped := fmt.Errorf("git checkout -b: %s: %w", strings.TrimSpace(string(out)), err)
-	if !isBranchCollisionError(wrapped) {
-		return "", wrapped
+	if disableSparseAfterCheckout {
+		if err := disableSparseCheckoutContext(ctx, worktreePath); err != nil {
+			return "", err
+		}
 	}
-	// Branch name collision: append timestamp and retry once.
-	branchName = fmt.Sprintf("%s-%d", branchName, time.Now().Unix())
-	if out2, err2 := runGitCombinedOutputContext(ctx, "-C", worktreePath, "checkout", "-b", branchName, baseRef); err2 != nil {
-		return "", fmt.Errorf("git checkout -b (retry): %s: %w", strings.TrimSpace(string(out2)), err2)
-	}
-	return branchName, nil
+	return actualBranch, nil
 }
 
 // getRemoteDefaultBranch returns a ref path (e.g. "refs/remotes/origin/main")
@@ -2501,6 +2724,18 @@ case "$COMMIT_SOURCE" in
 esac
 
 ` + gate + `TRAILER="Co-authored-by: multica-agent <github@multica.ai>"
+
+# Per-worktree trailer override (MUL-10855): in Managed Bot mode the agent is
+# already the commit author, so the trailer attributes the human triggerer (or
+# "__NONE__" when omitted for unlinked users / unattended autopilot runs).
+WORKTREE_GIT_DIR="$(git rev-parse --git-dir 2>/dev/null)"
+if [ -n "$WORKTREE_GIT_DIR" ] && [ -f "$WORKTREE_GIT_DIR/multica-commit-trailer" ]; then
+  CUSTOM_TRAILER="$(head -n 1 "$WORKTREE_GIT_DIR/multica-commit-trailer" 2>/dev/null)"
+  case "$CUSTOM_TRAILER" in
+    ""|__NONE__) exit 0 ;;
+    *) TRAILER="$CUSTOM_TRAILER" ;;
+  esac
+fi
 
 # Don't add if already present.
 if grep -qF "$TRAILER" "$COMMIT_MSG_FILE"; then
