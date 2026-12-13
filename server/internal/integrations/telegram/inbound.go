@@ -138,11 +138,16 @@ func inboundFromUpdateWithContext(u Update, botID int64, botUsername string, rec
 	if !ok {
 		return channel.InboundMessage{}, false
 	}
-
-	text := m.Text
-	if text == "" {
-		text = m.Caption
+	// In a forum topic Telegram sets reply_to_message on every message to the
+	// one that opened the topic, whether or not the sender replied to anything.
+	// That is not a reply: it neither addresses the bot nor quotes anything.
+	if r := m.ReplyToMessage; r != nil && m.IsTopicMessage && r.MessageID == m.MessageThreadID {
+		plain := *m
+		plain.ReplyToMessage = nil
+		m = &plain
 	}
+
+	text := messageText(m)
 	msgType := classifyMessage(m)
 	media := mediaFromMessage(m)
 
@@ -151,6 +156,10 @@ func inboundFromUpdateWithContext(u Update, botID int64, botUsername string, rec
 	addressed := chatType == channel.ChatTypeP2P || mentioned || repliedToBot
 
 	cleaned := normalizeText(text, botUsername)
+	if m.Text == "" && m.Caption == "" && m.RichMessage.text != "" {
+		// Only its mentions: a link or code may contain the username too.
+		cleaned = strings.TrimSpace(m.RichMessage.withoutBotMentions(botUsername))
+	}
 	if chatType == channel.ChatTypeP2P {
 		cleaned = normalizePrivateText(text, botUsername)
 	}
@@ -169,6 +178,19 @@ func inboundFromUpdateWithContext(u Update, botID int64, botUsername string, rec
 		// the caption of the file above it once the resolver swaps the marker
 		// for the attachment link. Quoted and recent context still go in front.
 		own = leadWithPlaceholder(media.Placeholder, cleaned)
+		agentText = own
+	}
+	// Forwarded text is content the sender selected, not typed. CommandText
+	// leads with a label so a command inside it is never run as theirs.
+	forwarded := m.ForwardOrigin != nil
+	if forwarded {
+		body := text
+		if media != nil {
+			body = leadWithPlaceholder(media.Placeholder, text)
+		}
+		commandText = "Forwarded message: " + body
+		forceFresh, startChat = false, false
+		own = "<forwarded_message>\n" + body + "\n</forwarded_message>"
 		agentText = own
 	}
 	// A quoted file is selected context in every chat and whoever sent it, as
@@ -204,7 +226,9 @@ func inboundFromUpdateWithContext(u Update, botID int64, botUsername string, rec
 	}
 	bareFresh := forceFresh && cleaned == "" && media == nil && !hasSelectedContext
 	if recent != nil && chatType == channel.ChatTypeGroup && addressed && !startChat && !bareFresh {
-		agentText = enrichWithRecentContext(agentText, m, recent)
+		// The original message, so the window still leaves out the topic's
+		// opening message.
+		agentText = enrichWithRecentContext(agentText, u.Message, recent)
 	}
 	// The engine replaces a placeholder by occurrence, and the context
 	// enrichers only ever prepend, so each segment is a suffix of the final
@@ -260,7 +284,7 @@ func inboundFromUpdateWithContext(u Update, botID int64, botUsername string, rec
 		Type:               msgType,
 		Text:               agentText,
 		CommandText:        commandText,
-		HasSelectedContext: hasSelectedContext,
+		HasSelectedContext: hasSelectedContext || forwarded,
 		ReplyTo:            reply,
 		AddressedToBot:     addressed,
 		ForceFresh:         forceFresh,
@@ -301,7 +325,7 @@ func telegramChatType(t string) (channel.ChatType, bool) {
 // locations, polls, …) is what the caller answers with the unsupported notice.
 func classifyMessage(m *Message) channel.MsgType {
 	switch {
-	case m.Text != "":
+	case m.Text != "", m.RichMessage.text != "":
 		return channel.MsgTypeText
 	case len(m.Photo) > 0:
 		return channel.MsgTypeImage
@@ -345,6 +369,13 @@ func mentionsBot(m *Message, botUsername string) bool {
 			}
 		}
 	}
+	// A rich message marks its mentions itself. Its text is not searched: it
+	// carries the address of every link.
+	for _, mention := range m.RichMessage.mentions {
+		if strings.EqualFold(mention, wantMention) || commandTargetsBot(mention, botUsername) {
+			return true
+		}
+	}
 	// Telegram normally supplies entities. Keep a boundary-aware fallback for
 	// old fixtures and defensive compatibility with incomplete gateways.
 	return containsBotMention(m.Text, botUsername) || containsBotMention(m.Caption, botUsername)
@@ -386,10 +417,7 @@ func normalizePrivateText(text, botUsername string) string {
 // their text. CommandText remains the sender's own cleaned instruction so
 // commands inside the quoted message stay historical.
 func enrichWithQuotedMessage(instruction string, chatID int64, quoted *Message, media *inboundMedia) string {
-	quotedText := quoted.Text
-	if quotedText == "" {
-		quotedText = quoted.Caption
-	}
+	quotedText := messageText(quoted)
 	if media != nil {
 		quotedText = leadWithPlaceholder(media.Placeholder, quotedText)
 	} else if strings.TrimSpace(quotedText) == "" {
@@ -469,6 +497,41 @@ func enrichWithRecentContext(instruction string, m *Message, recent recentContex
 func commandTargetsBot(command, botUsername string) bool {
 	at := strings.LastIndexByte(command, '@')
 	return at >= 0 && strings.EqualFold(command[at+1:], botUsername)
+}
+
+// messageText returns the message's text, caption or rich message content
+// with the address of every hidden link written after its text, as
+// "text (url)" like Lark. Telegram carries the address only in the entity.
+func messageText(m *Message) string {
+	text, entities := m.Text, m.Entities
+	if text == "" {
+		text, entities = m.Caption, m.CaptionEntities
+	}
+	if text == "" {
+		// A rich message has neither; its links are already written out.
+		return m.RichMessage.String()
+	}
+	after := map[int]string{}
+	for _, entity := range entities {
+		if entity.Type != "text_link" || entity.URL == "" {
+			continue
+		}
+		label, ok := messageEntityText(text, entity)
+		label = strings.TrimRight(label, " \t\r\n")
+		if !ok || label == entity.URL {
+			continue
+		}
+		after[entity.Offset+len(utf16.Encode([]rune(label)))] = " (" + entity.URL + ")"
+	}
+	if len(after) == 0 {
+		return text
+	}
+	var out []uint16
+	for i, unit := range utf16.Encode([]rune(text)) {
+		out = append(out, unit)
+		out = append(out, utf16.Encode([]rune(after[i+1]))...)
+	}
+	return string(utf16.Decode(out))
 }
 
 func messageEntityText(text string, entity MessageEntity) (string, bool) {

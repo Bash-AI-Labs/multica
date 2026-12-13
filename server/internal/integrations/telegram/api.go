@@ -169,6 +169,11 @@ type Chat struct {
 
 // Message is the subset of the Bot API Message object the adapter reads.
 type Message struct {
+	// A group that becomes a supergroup gets a new chat id. Telegram announces
+	// it with a service message in the old chat and one in the new.
+	MigrateToChatID   int64 `json:"migrate_to_chat_id,omitempty"`
+	MigrateFromChatID int64 `json:"migrate_from_chat_id,omitempty"`
+
 	MessageID       int64           `json:"message_id"`
 	From            *User           `json:"from"`
 	Chat            Chat            `json:"chat"`
@@ -177,6 +182,7 @@ type Message struct {
 	Entities        []MessageEntity `json:"entities,omitempty"`
 	Caption         string          `json:"caption,omitempty"`
 	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
+	RichMessage     richMessage     `json:"rich_message,omitempty"`
 	ReplyToMessage  *Message        `json:"reply_to_message,omitempty"`
 	ExternalReply   *ExternalReply  `json:"external_reply,omitempty"`
 	Quote           *TextQuote      `json:"quote,omitempty"`
@@ -192,6 +198,8 @@ type Message struct {
 	Audio     *FileRef    `json:"audio,omitempty"`
 	Voice     *FileRef    `json:"voice,omitempty"`
 	Sticker   *struct{}   `json:"sticker,omitempty"`
+	// ForwardOrigin is set on a message the sender forwarded instead of wrote.
+	ForwardOrigin *struct{} `json:"forward_origin,omitempty"`
 }
 
 // ExternalReply is the replied-to message when it is in another chat or forum
@@ -217,6 +225,24 @@ type MessageOrigin struct {
 type TextQuote struct {
 	Text     string `json:"text"`
 	IsManual bool   `json:"is_manual,omitempty"`
+}
+
+// UnmarshalJSON reads a passage picked out of a rich message, which Telegram
+// sends as rich texts with the text left empty, into Text.
+func (q *TextQuote) UnmarshalJSON(data []byte) error {
+	type textQuote TextQuote
+	var raw struct {
+		textQuote
+		RichTexts richText `json:"rich_texts"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*q = TextQuote(raw.textQuote)
+	if q.Text == "" {
+		q.Text = mentionMarks.Replace(string(raw.RichTexts))
+	}
+	return nil
 }
 
 // PhotoSize is one rendition of a photo message.
@@ -342,6 +368,8 @@ type MessageEntity struct {
 	Type   string `json:"type"`
 	Offset int    `json:"offset"`
 	Length int    `json:"length"`
+	// URL is the target of a text_link, which the text itself does not show.
+	URL string `json:"url,omitempty"`
 }
 
 // Update is the getUpdates envelope entry. Only new messages are consumed;
