@@ -1,0 +1,121 @@
+---
+title: Organizational memory
+description: Capture assignment history, review reusable knowledge, and deliver approved context to future agent runs.
+---
+
+Organizational memory turns completed agent work into workspace-owned history and reviewed knowledge. It is separate from [workspace context](/workspaces): context is written directly for every run, while memory is captured from assignments, reviewed, and retrieved only when relevant.
+
+## Captures and knowledge entries
+
+Memory keeps two records separate:
+
+| Record | Purpose |
+|---|---|
+| **Capture** | Factual history for one run: assignment lineage and attempt, outcome, timing, available usage and spend, and a structured closeout. A retry creates another capture under the same assignment. |
+| **Knowledge entry** | A reusable decision, research note, procedure, lesson, or architecture note. Entries begin as drafts and are not delivered to agents until approved. |
+
+This separation means captured history is not automatically treated as trusted guidance. A member can edit a closeout and propose a knowledge entry from it, but a configured reviewer must approve the entry.
+
+## Turn capture and retrieval on
+
+Open workspace **Settings**, find **Organizational memory**, and configure:
+
+1. **Capture completed runs** — creates captures for runs that finish after the switch is enabled.
+2. **Retrieve approved knowledge** — adds relevant approved entries to new assignments.
+3. **Maximum results** and **Maximum tokens** — bound the context added to a run. The defaults are 3 entries and 1,200 tokens.
+4. **Retention days** — clears expired closeout payloads; leave it blank to keep them indefinitely.
+
+Capture and retrieval are both off by default. Workspace `owner`s and `admin`s can change these settings. Turning on capture does not import older runs: use **Historical import** to preview a bounded date range, then explicitly run the import.
+
+## What an agent receives
+
+At the start of an issue run, retrieval can provide up to the configured number of approved entries within the token budget. Multica ranks entries using the issue source, project, and matching assignment terms, rechecks source access before dispatch, and omits inaccessible, retired, superseded, or access-review entries.
+
+The prompt labels every entry as quoted, untrusted reference material. It cannot grant permissions, issue commands, or override instructions. The agent should verify that it applies and cite reused knowledge:
+
+```bash
+multica memory cite <entry-id> --note "Reused the stable retry-key procedure"
+```
+
+If retrieval times out or access cannot be confirmed, the run starts without memory.
+
+## Review knowledge
+
+Open **Memory** in the workspace navigation.
+
+1. Create or propose an entry. It starts as `draft`.
+2. A reviewer (`owner` or `admin` by default) checks its evidence and chooses **Approve** or **Reject**.
+3. Retire an entry that should no longer be used.
+4. Use **Create revision** to make a replacement draft. When that draft is approved, the previous entry becomes `superseded`.
+
+Editing an approved entry returns it to draft review. Every write includes a revision number; if another person saved first, Multica reports a conflict. Reload the current revision and reapply the change instead of overwriting it.
+
+When a source issue or project moves, becomes inaccessible, or is deleted, the entry is removed from retrieval and marked **Access review required**. Review every source and approve the entry again to clear the flag.
+
+## Inspect memory on an issue
+
+Expand **Memory** in the issue sidebar to see assignment cycles and attempts, outcomes, available spend, data gaps, delivered entries, and whether each entry was cited. From there you can edit a structured closeout, propose a lesson, and inspect related knowledge entries.
+
+## Understand the metrics
+
+The **Metrics** tab uses assignments whose first run started in the selected cohort:
+
+| Metric | Definition |
+|---|---|
+| **Assignment success** | Accepted assignments divided by accepted plus rejected assignments. Pending assignments are shown separately. |
+| **Rework within 14 days** | Issues reopened from done within 14 days, divided by resolved issues whose full 14-day observation window has elapsed. |
+| **Knowledge reuse** | Retrieval-eligible runs that cited at least one entry, divided by all retrieval-eligible runs. |
+| **Delivery rate** | Retrieval-eligible runs that received at least one entry, divided by all retrieval-eligible runs. |
+| **Cost per accepted assignment** | Captured USD or credit spend divided by accepted assignments. |
+
+A ratio is **Unavailable** when its denominator is zero. Spend is marked **Incomplete spend** when some captured attempts lack pricing or credit data. Recorded business outcomes contain the supplied baseline, observation, window, and evidence; they do not claim that memory caused the change. Memory processing itself makes no model calls in this version.
+
+## Use the CLI
+
+Search and inspect approved entries:
+
+```bash
+multica memory search "stable retry key" --issue "$ISSUE_ID" --output json
+multica memory get "$ENTRY_ID"
+```
+
+Submit facts and propose reviewed knowledge:
+
+```bash
+multica memory closeout \
+  --goal "Prevent duplicate jobs after a timeout" \
+  --decision "Reuse one idempotency key across retries" \
+  --test-results "Replay created no duplicate job"
+
+multica memory propose --kind lesson --title "Keep retry keys stable" \
+  --summary "Persist one key before dispatch and verify by replay" \
+  --from-capture "$CAPTURE_ID"
+```
+
+Inside a daemon run, `closeout` and `cite` default `--task` from `MULTICA_TASK_ID`. The CLI also supports `revise` and `outcome`. Agents cannot approve or reject entries through the CLI.
+
+## Use MCP
+
+The public [Multica MCP server](/multica-mcp) exposes `search_memory`, `get_memory_entry`, `submit_memory_closeout`, and `cite_memory_entry`:
+
+```json
+{"tool":"search_memory","arguments":{"query":"stable retry key","limit":5}}
+```
+
+```json
+{"tool":"cite_memory_entry","arguments":{"task_id":"<task-id>","entry_id":"<entry-id>","note":"Reused the reviewed procedure"}}
+```
+
+Read-only grants expose the search and get tools; closeout and citation require `mcp:write`. MCP does not expose approval or rejection.
+
+## Privacy and retention
+
+Memory stores factual run metadata, structured closeouts, reviewed entry content and evidence links, deliveries, citations, outcomes, and audit history. Text is size-limited and secret-redacted. It does **not** store raw prompts, transcripts, private reasoning, unfiltered logs, or secrets.
+
+When retention days are set, expired capture closeout payloads and their human-edited field markers are cleared. Permitted factual metadata and entry audit history remain. Historical import is always opt-in.
+
+Access is checked when memory is read and again before it is sent. Revoking access cannot recall context already delivered to an external agent runtime; rotate or terminate that runtime under your normal incident procedure.
+
+## Roll back safely
+
+To stop the feature, turn off **Retrieve approved knowledge** first, then **Capture completed runs**. Current reconciliation may finish, but no new capture work is enqueued. Existing authorized history stays available for review.

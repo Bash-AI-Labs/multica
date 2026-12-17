@@ -88,11 +88,13 @@ CI, 스크립트 또는 브라우저 OAuth를 지원하지 않는 클라이언�
 
 ## 도구 및 읽기 전용 MCP Resources
 
-### 13개의 선별된 도구
+### 17개의 선별된 도구
 
-읽기 도구(`mcp:read`): `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `list_agents_and_squads`.
+읽기 도구(`mcp:read`): `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `search_memory`, `get_memory_entry`, `list_agents_and_squads`.
 
-쓰기 도구(`mcp:write`): `create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`.
+쓰기 도구(`mcp:write`): `create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`, `submit_memory_closeout`, `cite_memory_entry`.
+
+검토 방식과 도구 예시는 [조직 메모리](/organizational-memory)를 참고하세요. MCP는 메모리 승인이나 거부를 제공하지 않습니다.
 
 모든 호출은 워크스페이스 멤버 권한, 비공개 프로젝트·문서 ACL 및 머신 자격 증명 보호 규칙을 적용합니다. 읽기 전용 권한에서는 쓰기 도구가 숨겨지고 서버에서 거부됩니다.
 
@@ -113,4 +115,5 @@ CI, 스크립트 또는 브라우저 OAuth를 지원하지 않는 클라이언�
 
 - [인증 및 토큰](/auth-tokens) — 세션, PAT, 머신 자격 증명 동작 방식.
 - [CLI 사용하기](/cli) — 로컬 로그인 및 `multica mcp` 사용법.
+- [조직 메모리](/organizational-memory) — MCP로 검토된 지식을 검색하고 인용하고 기여합니다.
 - [보안 모델](/security-model) — 워크스페이스 격리 및 권한 보호.

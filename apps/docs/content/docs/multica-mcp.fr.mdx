@@ -88,11 +88,13 @@ Un jeton MCP statique n'est affiché qu'une seule fois. Ne le validez jamais dan
 
 ## Outils et ressources MCP en lecture seule
 
-### 13 outils sélectionnés
+### 17 outils sélectionnés
 
-Outils de lecture (`mcp:read`) : `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `list_agents_and_squads`.
+Outils de lecture (`mcp:read`) : `list_workspaces`, `search`, `get_project_context`, `list_issues`, `get_issue`, `list_docs`, `get_doc`, `search_memory`, `get_memory_entry`, `list_agents_and_squads`.
 
-Outils d'écriture (`mcp:write`) : `create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`.
+Outils d'écriture (`mcp:write`) : `create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`, `submit_memory_closeout`, `cite_memory_entry`.
+
+Consultez la [mémoire organisationnelle](/organizational-memory) pour le modèle de révision et des exemples d'outils. MCP n'expose ni l'approbation ni le rejet.
 
 Chaque appel applique vos droits de membre, les ACL des projets/documents privés et les garde-fous des identifiants machine. Les autorisations en lecture seule masquent les outils d'écriture et les refusent côté serveur.
 
@@ -113,4 +115,5 @@ Les clients prenant en charge les mentions `@` ou le parcours de ressources peuv
 
 - [Authentification et jetons](/auth-tokens) — fonctionnement des sessions, PAT et jetons machine.
 - [Utiliser la CLI](/cli) — connexion locale et utilisation de `multica mcp`.
+- [Mémoire organisationnelle](/organizational-memory) — rechercher, citer et enrichir les connaissances révisées via MCP.
 - [Modèle de sécurité](/security-model) — isolation des espaces de travail et contrôle d'accès.

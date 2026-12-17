@@ -1,0 +1,121 @@
+---
+title: Memória organizacional
+description: Capture o histórico de atribuições, revise conhecimento reutilizável e entregue contexto aprovado a futuras execuções de agentes.
+---
+
+A memória organizacional transforma trabalho concluído por agentes em histórico pertencente ao espaço de trabalho e conhecimento revisado. Ela é diferente do [contexto do espaço de trabalho](/workspaces): o contexto é escrito diretamente para todas as execuções, enquanto a memória é capturada das atribuições, revisada e recuperada apenas quando relevante.
+
+## Capturas e entradas de conhecimento
+
+A memória mantém dois tipos de registro separados:
+
+| Registro | Finalidade |
+|---|---|
+| **Captura** | Histórico factual de uma execução: linhagem da atribuição e tentativa, resultado, horários, uso e custo disponíveis e um fechamento estruturado. Uma nova tentativa cria outra captura na mesma atribuição. |
+| **Entrada de conhecimento** | Uma decisão, pesquisa, procedimento, lição ou nota de arquitetura reutilizável. Começa como rascunho e não é entregue aos agentes antes da aprovação. |
+
+Assim, o histórico capturado não vira automaticamente uma orientação confiável. Um membro pode editar o fechamento e propor uma entrada a partir dele, mas um revisor configurado precisa aprová-la.
+
+## Ativar captura e recuperação
+
+Abra as **Configurações** do espaço de trabalho, encontre **Memória organizacional** e configure:
+
+1. **Capturar execuções concluídas** — cria capturas de execuções encerradas depois da ativação.
+2. **Recuperar conhecimento aprovado** — adiciona entradas aprovadas relevantes a novas atribuições.
+3. **Máximo de resultados** e **Máximo de tokens** — limitam o contexto adicionado. Os padrões são 3 entradas e 1.200 tokens.
+4. **Dias de retenção** — limpa fechamentos vencidos; deixe em branco para manter indefinidamente.
+
+Captura e recuperação ficam desativadas por padrão. `owner`s e `admin`s podem alterar essas configurações. Ativar a captura não importa execuções anteriores: use **Importação histórica** para visualizar um período limitado e depois execute a importação explicitamente.
+
+## O que um agente recebe
+
+No início da execução de uma tarefa, a recuperação pode fornecer até o número configurado de entradas aprovadas dentro do orçamento de tokens. O Multica classifica por tarefa de origem, projeto e termos da atribuição, verifica novamente o acesso às fontes antes do envio e omite entradas inacessíveis, retiradas, substituídas ou em revisão de acesso.
+
+O prompt identifica cada entrada como material de referência citado e não confiável. Ela não pode conceder permissões, emitir comandos nem substituir instruções. O agente deve verificar a aplicabilidade e citar o conhecimento reutilizado:
+
+```bash
+multica memory cite <entry-id> --note "Reutilizei o procedimento de chave de repetição estável"
+```
+
+Se a recuperação expirar ou o acesso não puder ser confirmado, a execução começa sem memória.
+
+## Revisar conhecimento
+
+Abra **Memória** na navegação do espaço de trabalho.
+
+1. Crie ou proponha uma entrada. Ela começa como `draft`.
+2. Um revisor (`owner` ou `admin` por padrão) verifica as evidências e escolhe **Aprovar** ou **Rejeitar**.
+3. Retire uma entrada que não deve mais ser usada.
+4. Use **Criar revisão** para gerar um rascunho substituto. Quando aprovado, a entrada anterior passa a `superseded`.
+
+Editar uma entrada aprovada a devolve para revisão como rascunho. Toda gravação inclui um número de revisão; se outra pessoa salvou primeiro, o Multica informa um conflito. Recarregue a revisão atual e reaplique a alteração.
+
+Quando uma tarefa ou projeto de origem é movido, fica inacessível ou é excluído, a entrada sai da recuperação e recebe **Revisão de acesso necessária**. Verifique todas as fontes e aprove novamente para limpar o bloqueio.
+
+## Inspecionar a memória de uma tarefa
+
+Expanda **Memória** na barra lateral da tarefa para ver ciclos e tentativas de atribuição, resultados, custos disponíveis, lacunas de dados, entradas entregues e quais foram citadas. Ali também é possível editar o fechamento estruturado, propor uma lição e consultar conhecimento relacionado.
+
+## Entender as métricas
+
+A aba **Métricas** usa atribuições cuja primeira execução começou no período selecionado:
+
+| Métrica | Definição |
+|---|---|
+| **Sucesso da atribuição** | Atribuições aceitas divididas por aceitas mais rejeitadas. Atribuições pendentes aparecem separadamente. |
+| **Retrabalho em 14 dias** | Tarefas reabertas a partir de concluído em até 14 dias, divididas por tarefas resolvidas cuja janela completa de 14 dias terminou. |
+| **Reutilização de conhecimento** | Execuções elegíveis para recuperação que citaram pelo menos uma entrada, divididas por todas as execuções elegíveis. |
+| **Taxa de entrega** | Execuções elegíveis que receberam pelo menos uma entrada, divididas por todas as execuções elegíveis. |
+| **Custo por atribuição aceita** | Gasto capturado em USD ou créditos dividido pelas atribuições aceitas. |
+
+Uma proporção fica **Indisponível** quando o denominador é zero. O gasto é marcado como **Gasto incompleto** quando alguma tentativa capturada não tem preço ou créditos. Resultados de negócio registram a linha de base, observação, janela e evidência fornecidas; não afirmam que a memória causou a mudança. Nesta versão, o processamento da memória não faz chamadas de modelo.
+
+## Usar a CLI
+
+Pesquise e consulte entradas aprovadas:
+
+```bash
+multica memory search "chave de repetição estável" --issue "$ISSUE_ID" --output json
+multica memory get "$ENTRY_ID"
+```
+
+Envie fatos e proponha conhecimento para revisão:
+
+```bash
+multica memory closeout \
+  --goal "Evitar trabalhos duplicados após um timeout" \
+  --decision "Reutilizar uma chave de idempotência entre tentativas" \
+  --test-results "A repetição não criou trabalho duplicado"
+
+multica memory propose --kind lesson --title "Manter chaves de repetição estáveis" \
+  --summary "Persistir uma chave antes do envio e verificar repetindo" \
+  --from-capture "$CAPTURE_ID"
+```
+
+Dentro de uma execução do daemon, `closeout` e `cite` usam `MULTICA_TASK_ID` como padrão de `--task`. A CLI também oferece `revise` e `outcome`. Agentes não podem aprovar nem rejeitar entradas pela CLI.
+
+## Usar MCP
+
+O [servidor MCP do Multica](/multica-mcp) expõe `search_memory`, `get_memory_entry`, `submit_memory_closeout` e `cite_memory_entry`:
+
+```json
+{"tool":"search_memory","arguments":{"query":"chave de repetição estável","limit":5}}
+```
+
+```json
+{"tool":"cite_memory_entry","arguments":{"task_id":"<task-id>","entry_id":"<entry-id>","note":"Reutilizei o procedimento revisado"}}
+```
+
+Concessões somente leitura expõem busca e leitura; fechamento e citação exigem `mcp:write`. O MCP não expõe aprovação nem rejeição.
+
+## Privacidade e retenção
+
+A memória armazena metadados factuais de execução, fechamentos estruturados, conteúdo e evidências de entradas revisadas, entregas, citações, resultados e histórico de auditoria. O texto tem limite de tamanho e remoção de segredos. Ela **não** armazena prompts brutos, transcrições, raciocínio privado, logs sem filtro nem segredos.
+
+Quando os dias de retenção são definidos, os fechamentos vencidos e os marcadores de campos editados por pessoas são limpos. Metadados factuais permitidos e o histórico de auditoria permanecem. A importação histórica é sempre opcional.
+
+O acesso é verificado na leitura e novamente antes do envio. Revogar o acesso não recupera contexto já enviado a um runtime externo; alterne ou encerre esse runtime conforme seu procedimento normal de incidentes.
+
+## Reverter com segurança
+
+Para interromper o recurso, desative primeiro **Recuperar conhecimento aprovado** e depois **Capturar execuções concluídas**. A reconciliação atual pode terminar, mas novos trabalhos de captura não entram na fila. O histórico autorizado existente continua disponível para revisão.

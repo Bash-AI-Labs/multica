@@ -88,11 +88,13 @@ multica mcp --workspace <workspace-slug>
 
 ## 工具集與唯讀 MCP Resources
 
-### 13 個精選工具
+### 17 個精選工具
 
-唯讀工具（`mcp:read`）：`list_workspaces`、`search`、`get_project_context`、`list_issues`、`get_issue`、`list_docs`、`get_doc`、`list_agents_and_squads`。
+唯讀工具（`mcp:read`）：`list_workspaces`、`search`、`get_project_context`、`list_issues`、`get_issue`、`list_docs`、`get_doc`、`search_memory`、`get_memory_entry`、`list_agents_and_squads`。
 
-寫入工具（`mcp:write`）：`create_issue`、`update_issue`、`add_comment`、`create_doc`、`edit_doc`。
+寫入工具（`mcp:write`）：`create_issue`, `update_issue`, `add_comment`, `create_doc`, `edit_doc`, `submit_memory_closeout`, `cite_memory_entry`。
+
+審核模型與工具範例請見[組織記憶](/organizational-memory)。MCP 不提供記憶項目的核准或拒絕操作。
 
 所有呼叫均嚴格套用工作區成員權限、私人專案/文件 ACL 與機器憑證保護；唯讀授權會隱藏寫入工具並直接拒絕寫入呼叫。
 
@@ -113,4 +115,5 @@ multica mcp --workspace <workspace-slug>
 
 - [認證與權杖](/auth-tokens) — 了解登入工作階段、PAT 與機器憑證邊界。
 - [使用 CLI](/cli) — 本機登入與 `multica mcp` 指令用法。
+- [組織記憶](/organizational-memory) — 透過 MCP 搜尋、引用並貢獻審核過的知識。
 - [安全模型](/security-model) — 工作區隔離與權限保護機制。

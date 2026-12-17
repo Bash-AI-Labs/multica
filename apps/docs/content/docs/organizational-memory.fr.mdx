@@ -1,0 +1,121 @@
+---
+title: Mémoire organisationnelle
+description: Capturez l'historique des affectations, révisez les connaissances réutilisables et transmettez du contexte approuvé aux futures exécutions d'agents.
+---
+
+La mémoire organisationnelle transforme le travail terminé des agents en historique appartenant à l'espace de travail et en connaissances révisées. Elle est distincte du [contexte de l'espace de travail](/workspaces) : le contexte est rédigé directement pour chaque exécution, tandis que la mémoire provient des affectations, passe par une révision et n'est récupérée que lorsqu'elle est pertinente.
+
+## Captures et fiches de connaissance
+
+La mémoire sépare deux types d'enregistrements :
+
+| Enregistrement | Rôle |
+|---|---|
+| **Capture** | Historique factuel d'une exécution : filiation de l'affectation et tentative, résultat, horaires, usage et dépenses disponibles, et bilan structuré. Une nouvelle tentative crée une autre capture dans la même affectation. |
+| **Fiche de connaissance** | Décision, recherche, procédure, leçon ou note d'architecture réutilisable. Une fiche commence comme brouillon et n'est jamais transmise aux agents avant son approbation. |
+
+L'historique capturé n'est donc pas automatiquement considéré comme une consigne fiable. Un membre peut modifier un bilan et en proposer une fiche, mais un relecteur configuré doit l'approuver.
+
+## Activer la capture et la récupération
+
+Ouvrez les **Paramètres** de l'espace de travail, trouvez **Mémoire organisationnelle**, puis configurez :
+
+1. **Capturer les exécutions terminées** — crée des captures pour les exécutions achevées après l'activation.
+2. **Récupérer les connaissances approuvées** — ajoute des fiches pertinentes et approuvées aux nouvelles affectations.
+3. **Résultats maximum** et **Tokens maximum** — limitent le contexte ajouté. Les valeurs par défaut sont 3 fiches et 1 200 tokens.
+4. **Jours de conservation** — efface les bilans expirés ; laissez vide pour les conserver sans limite.
+
+La capture et la récupération sont désactivées par défaut. Les `owner` et `admin` peuvent modifier ces paramètres. Activer la capture n'importe pas les anciennes exécutions : utilisez **Import historique** pour prévisualiser une période bornée, puis lancez explicitement l'import.
+
+## Ce que reçoit un agent
+
+Au début d'une exécution liée à une tâche, Multica peut fournir jusqu'au nombre configuré de fiches approuvées, dans la limite de tokens. Le classement utilise la tâche source, le projet et les termes de l'affectation. Les accès aux sources sont revérifiés avant l'envoi ; les fiches inaccessibles, retirées, remplacées ou en attente de contrôle d'accès sont exclues.
+
+Le prompt présente chaque fiche comme une référence citée et non fiable. Elle ne peut ni accorder des droits, ni donner des ordres, ni remplacer les instructions. L'agent doit vérifier qu'elle s'applique et citer ce qu'il réutilise :
+
+```bash
+multica memory cite <entry-id> --note "Réutilisation de la procédure de clé de relance stable"
+```
+
+Si la récupération expire ou si l'accès ne peut pas être confirmé, l'exécution démarre sans mémoire.
+
+## Réviser les connaissances
+
+Ouvrez **Mémoire** dans la navigation de l'espace de travail.
+
+1. Créez ou proposez une fiche. Elle commence avec le statut `draft`.
+2. Un relecteur (`owner` ou `admin` par défaut) vérifie les preuves et choisit **Approuver** ou **Rejeter**.
+3. Retirez une fiche qui ne doit plus être utilisée.
+4. Utilisez **Créer une révision** pour produire un brouillon de remplacement. Une fois approuvé, il fait passer l'ancienne fiche à `superseded`.
+
+Modifier une fiche approuvée la renvoie en révision. Chaque écriture indique un numéro de révision ; si quelqu'un a enregistré avant vous, Multica signale un conflit. Rechargez la révision actuelle et réappliquez la modification.
+
+Si une tâche ou un projet source est déplacé, devient inaccessible ou est supprimé, la fiche sort de la récupération et porte la mention **Contrôle d'accès requis**. Vérifiez toutes les sources et approuvez de nouveau la fiche pour lever le blocage.
+
+## Consulter la mémoire d'une tâche
+
+Développez **Mémoire** dans la barre latérale d'une tâche pour voir les cycles d'affectation et tentatives, les résultats, les dépenses disponibles, les lacunes de données, les fiches livrées et leurs citations. Vous pouvez aussi modifier le bilan structuré, proposer une leçon et consulter les connaissances associées.
+
+## Comprendre les indicateurs
+
+L'onglet **Indicateurs** utilise les affectations dont la première exécution a commencé dans la cohorte choisie :
+
+| Indicateur | Définition |
+|---|---|
+| **Réussite des affectations** | Affectations acceptées divisées par les affectations acceptées plus rejetées. Les affectations en attente sont affichées séparément. |
+| **Reprise sous 14 jours** | Tâches rouvertes depuis l'état terminé sous 14 jours, divisées par les tâches résolues dont la fenêtre complète de 14 jours est écoulée. |
+| **Réutilisation des connaissances** | Exécutions éligibles à la récupération qui ont cité au moins une fiche, divisées par toutes les exécutions éligibles. |
+| **Taux de livraison** | Exécutions éligibles ayant reçu au moins une fiche, divisées par toutes les exécutions éligibles. |
+| **Coût par affectation acceptée** | Dépenses capturées en USD ou crédits divisées par les affectations acceptées. |
+
+Un ratio est **Indisponible** si son dénominateur vaut zéro. Les dépenses sont marquées **Dépenses incomplètes** si certaines tentatives n'ont pas de prix ou de crédits. Les résultats métier enregistrés reprennent la référence, l'observation, la période et les preuves fournies ; ils n'affirment pas que la mémoire a causé le changement. Cette version ne fait aucun appel de modèle pour traiter la mémoire.
+
+## Utiliser la CLI
+
+Recherchez et consultez les fiches approuvées :
+
+```bash
+multica memory search "clé de relance stable" --issue "$ISSUE_ID" --output json
+multica memory get "$ENTRY_ID"
+```
+
+Envoyez des faits et proposez des connaissances à réviser :
+
+```bash
+multica memory closeout \
+  --goal "Éviter les jobs en double après un délai dépassé" \
+  --decision "Réutiliser une même clé d'idempotence entre les relances" \
+  --test-results "La répétition n'a créé aucun doublon"
+
+multica memory propose --kind lesson --title "Stabiliser les clés de relance" \
+  --summary "Enregistrer la clé avant l'envoi et vérifier par répétition" \
+  --from-capture "$CAPTURE_ID"
+```
+
+Dans une exécution du daemon, `closeout` et `cite` prennent par défaut `--task` depuis `MULTICA_TASK_ID`. La CLI prend aussi en charge `revise` et `outcome`. Les agents ne peuvent ni approuver ni rejeter via la CLI.
+
+## Utiliser MCP
+
+Le [serveur MCP de Multica](/multica-mcp) expose `search_memory`, `get_memory_entry`, `submit_memory_closeout` et `cite_memory_entry` :
+
+```json
+{"tool":"search_memory","arguments":{"query":"clé de relance stable","limit":5}}
+```
+
+```json
+{"tool":"cite_memory_entry","arguments":{"task_id":"<task-id>","entry_id":"<entry-id>","note":"Procédure révisée réutilisée"}}
+```
+
+Une autorisation en lecture seule expose la recherche et la lecture ; le bilan et la citation nécessitent `mcp:write`. MCP n'expose ni l'approbation ni le rejet.
+
+## Confidentialité et conservation
+
+La mémoire stocke des métadonnées factuelles d'exécution, des bilans structurés, le contenu et les preuves des fiches révisées, les livraisons, citations, résultats et l'historique d'audit. Le texte est limité en taille et expurgé des secrets. Elle ne stocke **pas** les prompts bruts, transcriptions, raisonnements privés, journaux non filtrés ni secrets.
+
+Quand une durée de conservation est définie, les bilans expirés et les marqueurs de champs modifiés par un humain sont effacés. Les métadonnées factuelles autorisées et l'audit des fiches restent. L'import historique est toujours volontaire.
+
+Les accès sont vérifiés à la lecture puis juste avant l'envoi. Révoquer un accès ne peut pas rappeler un contexte déjà transmis à un runtime externe ; faites pivoter ou arrêtez ce runtime selon votre procédure habituelle.
+
+## Revenir en arrière sans perdre l'historique
+
+Pour arrêter la fonctionnalité, désactivez d'abord **Récupérer les connaissances approuvées**, puis **Capturer les exécutions terminées**. La réconciliation en cours peut se terminer, mais aucune nouvelle capture n'est mise en file. L'historique autorisé reste disponible pour révision.
