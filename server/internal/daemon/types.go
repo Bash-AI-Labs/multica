@@ -103,6 +103,7 @@ type Task struct {
 	// regardless of task kind so the daemon can inject `## Workspace Context`
 	// into the brief. Empty when the owner hasn't set one.
 	WorkspaceContext string `json:"workspace_context,omitempty"`
+	MemoryContext    string `json:"memory_context,omitempty"`
 	// IssueStatuses mirrors the claim payload's active CUSTOM status catalog
 	// (MUL-6460): key/name/category/description per status, already in catalog
 	// order. Rendered into the brief's status-command line; empty (including on
@@ -113,8 +114,8 @@ type Task struct {
 	ProjectWorkflow               *ProjectWorkflowData   `json:"project_workflow,omitempty"`
 	ThreadName                    string                 `json:"thread_name,omitempty"` // semantic title for provider-native session/thread history
 	Agent                         *AgentData             `json:"agent,omitempty"`
-	ModelOverride                 string                 `json:"model_override,omitempty"` // claim-time snapshot of the agent's persistent OpenClaw model override
-	ConnectedApps                 []ConnectedAppData     `json:"connected_apps,omitempty"` // per-run app capabilities mounted through runtime MCP overlays
+	ModelOverride                 string                 `json:"model_override,omitempty"`     // claim-time snapshot of the agent's persistent OpenClaw model override
+	ConnectedApps                 []ConnectedAppData     `json:"connected_apps,omitempty"`     // per-run app capabilities mounted through runtime MCP overlays
 	AppsGatewayToken              string                 `json:"apps_gateway_token,omitempty"` // task-scoped run token minted for daemon-managed CLI app auth sidecars
 	Repos                         []RepoData             `json:"repos,omitempty"`
 	ProjectID                     string                 `json:"project_id,omitempty"`                       // active project for this task, when present

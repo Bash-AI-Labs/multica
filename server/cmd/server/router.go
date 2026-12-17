@@ -2426,6 +2426,33 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			// Assignee frequency
 			r.Get("/api/assignee-frequency", h.GetAssigneeFrequency)
 
+			// Organizational memory. Capture and retrieval are workspace settings
+			// and default off; task-token callers share these routes with humans.
+			r.Route("/api/memory", func(r chi.Router) {
+				r.Get("/settings", h.GetMemorySettings)
+				r.With(handler.RequireHumanActor, middleware.RequireWorkspaceRole(queries, "owner", "admin")).Patch("/settings", h.PatchMemorySettings)
+				r.Get("/entries", h.ListMemoryEntries)
+				r.Post("/entries", h.CreateMemoryEntry)
+				r.Get("/search", h.SearchMemory)
+				r.Get("/captures/{id}", h.GetMemoryCapture)
+				r.With(handler.RequireHumanActor).Patch("/captures/{id}", h.PatchMemoryCapture)
+				r.Post("/tasks/{taskId}/closeout", h.SubmitMemoryCloseout)
+				r.Post("/citations", h.CreateMemoryCitation)
+				r.Get("/outcomes", h.ListMemoryOutcomes)
+				r.Post("/outcomes", h.CreateMemoryOutcome)
+				r.Get("/metrics", h.GetMemoryMetrics)
+				r.With(handler.RequireHumanActor, middleware.RequireWorkspaceRole(queries, "owner", "admin")).Post("/reconcile", h.ReconcileMemory)
+				r.With(handler.RequireHumanActor, middleware.RequireWorkspaceRole(queries, "owner", "admin")).Post("/import/preview", h.PreviewMemoryImport)
+				r.With(handler.RequireHumanActor, middleware.RequireWorkspaceRole(queries, "owner", "admin")).Post("/import", h.ImportMemory)
+				r.Route("/entries/{id}", func(r chi.Router) {
+					r.Get("/", h.GetMemoryEntry)
+					r.Patch("/", h.PatchMemoryEntry)
+					r.Get("/revisions/{revision}", h.GetMemoryEntryRevision)
+					r.Post("/revise", h.ReviseMemoryEntry)
+					r.With(handler.RequireHumanActor, middleware.RequireWorkspaceRole(queries, "owner", "admin")).Post("/{action:approve|reject|retire}", h.ReviewMemoryEntry)
+				})
+			})
+
 			// External Multica MCP call logs (member's own invocations in this workspace, MUL-10961).
 			r.With(handler.RequireHumanActor).Get("/api/mcp/logs", h.ListMCPCallLogs)
 
@@ -2506,6 +2533,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/quick-actions/{quickActionId}/render", h.RenderQuickAction)
 					r.Get("/task-runs", h.ListTasksByIssue)
 					r.Get("/usage", h.GetIssueUsage)
+					r.Get("/memory", h.GetIssueMemory)
 					r.Post("/reactions", h.AddIssueReaction)
 					r.Delete("/reactions", h.RemoveIssueReaction)
 					r.Get("/attachments", h.ListAttachments)
@@ -3272,6 +3300,13 @@ func newPublicMCPBackendRouter(h *handler.Handler, queries *db.Queries) http.Han
 				r.Get("/", h.GetProject)
 				r.Get("/resources", h.ListProjectResources)
 			})
+		})
+
+		r.Route("/api/memory", func(r chi.Router) {
+			r.Get("/search", h.SearchMemory)
+			r.Get("/entries/{id}", h.GetMemoryEntry)
+			r.Post("/tasks/{taskId}/closeout", h.SubmitMemoryCloseout)
+			r.Post("/citations", h.CreateMemoryCitation)
 		})
 
 		r.Get("/api/agents", h.ListAgents)

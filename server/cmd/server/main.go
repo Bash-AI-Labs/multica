@@ -811,6 +811,7 @@ func main() {
 	}
 	go h.RunQoderConnections(sweepCtx, pool, "http://localhost:"+port)
 	go runRuntimeSweeper(sweepCtx, queries, liveness, taskSvc, bus, runtimeReconnectGrace)
+	go runMemorySweeper(sweepCtx, h.MemoryService)
 	if telemetryWorker != nil {
 		go telemetryWorker.Run(sweepCtx)
 	}

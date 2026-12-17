@@ -23,9 +23,9 @@ import (
 	"github.com/multica-ai/multica/server/internal/agentsecret"
 	"github.com/multica-ai/multica/server/internal/analytics"
 	"github.com/multica-ai/multica/server/internal/auth"
+	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/daemonws"
 	"github.com/multica-ai/multica/server/internal/dbreader"
-	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/integrations/lark"
 	"github.com/multica-ai/multica/server/internal/integrations/slack"
@@ -2428,7 +2428,10 @@ func (h *Handler) ClaimTasksByRuntime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var memoryBatchDeadline time.Time
+	r = r.WithContext(withMemoryBatchDeadline(r.Context(), &memoryBatchDeadline))
 	out := make([]AgentTaskResponse, 0, len(claimed))
+	memoryPlans := make([]*claimMemoryPlan, 0, len(claimed))
 	for i := range claimed {
 		if r.Context().Err() != nil {
 			break
@@ -2508,11 +2511,15 @@ func (h *Handler) ClaimTasksByRuntime(w http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		}
+		if resp.memoryPlan != nil {
+			memoryPlans = append(memoryPlans, resp.memoryPlan)
+		}
 		resp.AuthToken = tokenStr
 		resp.RemoteMCPDaemonToken = remoteMCPToken
 		resp.DeliveredCommentIDs = uuidStringsOrEmpty(receipt)
 		out = append(out, resp)
 	}
+	h.persistClaimMemoryBatch(r.Context(), memoryPlans)
 
 	if len(out) > 0 {
 		slog.Info("tasks claimed by runtime batch",
@@ -4617,6 +4624,10 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		if ws.Context.Valid {
 			resp.WorkspaceContext = ws.Context.String
 		}
+		resp.MemoryContext, resp.memoryPlan = h.buildMemoryContext(r.Context(), *task, agent, ws.ID, claimMemoryOptions{
+			WorkspaceSettings: ws.Settings,
+			RuntimeOwner:      runtime.OwnerID,
+		})
 		resp.AgentGitIdentityMode = workspaceAgentGitIdentityMode(ws.Settings)
 		if resp.AgentGitIdentityMode == AgentGitIdentityModeBot {
 			resp.GitHubBotName, resp.GitHubBotEmail = githubBotIdentity(r.Context())
@@ -4969,6 +4980,7 @@ func (h *Handler) ClaimTaskByRuntime(w http.ResponseWriter, r *http.Request) {
 		payloadBytes, _ = writeMeasuredJSON(w, http.StatusOK, map[string]any{"task": nil})
 		return
 	}
+	h.persistClaimMemory(r.Context(), resp.memoryPlan)
 	resp.AuthToken = tokenStr
 	resp.RemoteMCPDaemonToken = remoteMCPToken
 	task.DeliveredCommentIds = receipt

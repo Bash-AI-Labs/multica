@@ -64,6 +64,7 @@ const (
 	// Workspace events
 	EventWorkspaceUpdated = "workspace:updated"
 	EventWorkspaceDeleted = "workspace:deleted"
+	EventMemoryChanged    = "memory:changed"
 
 	// Account events. account:deleted is delivered only to the deleted
 	// account's own connections, which every node then closes. Payload:

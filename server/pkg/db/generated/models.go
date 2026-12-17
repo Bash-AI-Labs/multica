@@ -1579,6 +1579,90 @@ type IssueWorkflow struct {
 	OwnerID          pgtype.UUID        `json:"owner_id"`
 }
 
+type KnowledgeCitation struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	TaskID        pgtype.UUID        `json:"task_id"`
+	EntryID       pgtype.UUID        `json:"entry_id"`
+	EntryRevision int32              `json:"entry_revision"`
+	Note          string             `json:"note"`
+	ActorType     string             `json:"actor_type"`
+	ActorID       pgtype.UUID        `json:"actor_id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type KnowledgeDelivery struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	TaskID        pgtype.UUID        `json:"task_id"`
+	EntryID       pgtype.UUID        `json:"entry_id"`
+	EntryRevision int32              `json:"entry_revision"`
+	Rank          int32              `json:"rank"`
+	Score         float64            `json:"score"`
+	Explanation   string             `json:"explanation"`
+	DeliveredAt   pgtype.Timestamptz `json:"delivered_at"`
+}
+
+type KnowledgeEntry struct {
+	ID                   pgtype.UUID        `json:"id"`
+	WorkspaceID          pgtype.UUID        `json:"workspace_id"`
+	ProjectID            pgtype.UUID        `json:"project_id"`
+	Kind                 string             `json:"kind"`
+	Title                string             `json:"title"`
+	Summary              string             `json:"summary"`
+	Body                 []byte             `json:"body"`
+	Status               string             `json:"status"`
+	Revision             int32              `json:"revision"`
+	AccessReviewRequired bool               `json:"access_review_required"`
+	AccessReviewReason   pgtype.Text        `json:"access_review_reason"`
+	SourceCaptureIds     []pgtype.UUID      `json:"source_capture_ids"`
+	SourceIssueIds       []pgtype.UUID      `json:"source_issue_ids"`
+	SourceLinks          []byte             `json:"source_links"`
+	SupersedesID         pgtype.UUID        `json:"supersedes_id"`
+	SupersededByID       pgtype.UUID        `json:"superseded_by_id"`
+	ConflictsWithIds     []pgtype.UUID      `json:"conflicts_with_ids"`
+	CreatedByType        string             `json:"created_by_type"`
+	CreatedByID          pgtype.UUID        `json:"created_by_id"`
+	ReviewedBy           pgtype.UUID        `json:"reviewed_by"`
+	ReviewedAt           pgtype.Timestamptz `json:"reviewed_at"`
+	ReviewReason         pgtype.Text        `json:"review_reason"`
+	ApprovedAt           pgtype.Timestamptz `json:"approved_at"`
+	SearchVector         interface{}        `json:"search_vector"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type KnowledgeEntryEvent struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	EntryID     pgtype.UUID        `json:"entry_id"`
+	Revision    int32              `json:"revision"`
+	Action      string             `json:"action"`
+	Snapshot    []byte             `json:"snapshot"`
+	ActorType   string             `json:"actor_type"`
+	ActorID     pgtype.UUID        `json:"actor_id"`
+	Reason      pgtype.Text        `json:"reason"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type KnowledgeOutcome struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	EntryID     pgtype.UUID        `json:"entry_id"`
+	IssueID     pgtype.UUID        `json:"issue_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	Metric      string             `json:"metric"`
+	Unit        string             `json:"unit"`
+	Baseline    pgtype.Numeric     `json:"baseline"`
+	Observed    pgtype.Numeric     `json:"observed"`
+	WindowStart pgtype.Timestamptz `json:"window_start"`
+	WindowEnd   pgtype.Timestamptz `json:"window_end"`
+	Evidence    string             `json:"evidence"`
+	ActorType   string             `json:"actor_type"`
+	ActorID     pgtype.UUID        `json:"actor_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type LarkAppConnection struct {
 	ID               pgtype.UUID        `json:"id"`
 	AppSlug          string             `json:"app_slug"`
@@ -1800,6 +1884,78 @@ type MemberSearchAccess struct {
 	UserID      pgtype.UUID        `json:"user_id"`
 	ChangedXid  pgtype.Uint64      `json:"changed_xid"`
 	ChangedAt   pgtype.Timestamptz `json:"changed_at"`
+}
+
+type MemoryCapture struct {
+	ID                    pgtype.UUID        `json:"id"`
+	WorkspaceID           pgtype.UUID        `json:"workspace_id"`
+	TaskID                pgtype.UUID        `json:"task_id"`
+	IssueID               pgtype.UUID        `json:"issue_id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	AgentID               pgtype.UUID        `json:"agent_id"`
+	AssignmentID          pgtype.UUID        `json:"assignment_id"`
+	ParentTaskID          pgtype.UUID        `json:"parent_task_id"`
+	Attempt               int32              `json:"attempt"`
+	ResolutionCycle       int32              `json:"resolution_cycle"`
+	Outcome               pgtype.Text        `json:"outcome"`
+	FailureReason         pgtype.Text        `json:"failure_reason"`
+	StartedAt             pgtype.Timestamptz `json:"started_at"`
+	FinishedAt            pgtype.Timestamptz `json:"finished_at"`
+	InputTokens           int64              `json:"input_tokens"`
+	OutputTokens          int64              `json:"output_tokens"`
+	CacheReadTokens       int64              `json:"cache_read_tokens"`
+	CacheWriteTokens      int64              `json:"cache_write_tokens"`
+	CostUsdTicks          pgtype.Int8        `json:"cost_usd_ticks"`
+	CreditsMicros         pgtype.Int8        `json:"credits_micros"`
+	CostStatus            string             `json:"cost_status"`
+	UsageSyncedAt         pgtype.Timestamptz `json:"usage_synced_at"`
+	Closeout              []byte             `json:"closeout"`
+	HumanEditedFields     []string           `json:"human_edited_fields"`
+	CloseoutUpdatedByType pgtype.Text        `json:"closeout_updated_by_type"`
+	CloseoutUpdatedByID   pgtype.UUID        `json:"closeout_updated_by_id"`
+	CloseoutUpdatedAt     pgtype.Timestamptz `json:"closeout_updated_at"`
+	Revision              int32              `json:"revision"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MemoryCaptureFailure struct {
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	TaskID        pgtype.UUID        `json:"task_id"`
+	Attempts      int32              `json:"attempts"`
+	LastError     string             `json:"last_error"`
+	LastAttemptAt pgtype.Timestamptz `json:"last_attempt_at"`
+	GaveUp        bool               `json:"gave_up"`
+}
+
+type MemoryClaimRetrieval struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	TaskID      pgtype.UUID        `json:"task_id"`
+	Enabled     bool               `json:"enabled"`
+	AttemptedAt pgtype.Timestamptz `json:"attempted_at"`
+	ResultCount int32              `json:"result_count"`
+	DurationMs  int64              `json:"duration_ms"`
+	Error       pgtype.Text        `json:"error"`
+}
+
+type MemoryImportCheckpoint struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	RangeStart  pgtype.Timestamptz `json:"range_start"`
+	RangeEnd    pgtype.Timestamptz `json:"range_end"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	LastTaskID  pgtype.UUID        `json:"last_task_id"`
+	Imported    int32              `json:"imported"`
+	Skipped     int32              `json:"skipped"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type MemorySweepState struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	LastSweepAt pgtype.Timestamptz `json:"last_sweep_at"`
+	LastError   pgtype.Text        `json:"last_error"`
 }
 
 type NotificationPreference struct {

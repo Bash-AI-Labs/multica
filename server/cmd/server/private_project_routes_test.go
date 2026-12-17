@@ -49,6 +49,8 @@ var projectScopedRouteParams = map[string]privateRouteResolver{
 	"environment-commands/{commandId}": func(f *privateRouteFixture, _ string) string { return f.environmentCommand() },
 	"pull-requests/{prId}":             func(f *privateRouteFixture, _ string) string { return f.pullRequest() },
 	"tasks/{taskId}":                   func(f *privateRouteFixture, _ string) string { return f.issueRun() },
+	"captures/{id}":                    func(f *privateRouteFixture, _ string) string { return f.memoryCapture() },
+	"entries/{id}":                     func(f *privateRouteFixture, _ string) string { return f.memoryEntry() },
 	"autopilots/{id}":                  func(f *privateRouteFixture, _ string) string { return f.autopilot() },
 	"runs/{runId}":                     func(f *privateRouteFixture, _ string) string { return f.autopilotRun() },
 	"triggers/{triggerId}":             func(f *privateRouteFixture, _ string) string { return f.autopilotTrigger() },
@@ -97,6 +99,8 @@ var routeParamsOutsideProjects = map[string]outsideProjectParam{
 	"skills/{skillId}":               {why: "a workspace skill"},
 	"files/{fileId}":                 {why: "a skill file"},
 	"versions/{version}":             {why: "a skill version"},
+	"revisions/{revision}":           {why: "a memory entry revision number", value: func(*privateRouteFixture) string { return "1" }},
+	"entries/{action}":               {why: "a memory review action", value: func(*privateRouteFixture) string { return "approve" }},
 	"mcp-servers/{serverId}":         {why: "a workspace MCP server"},
 	"squads/{id}":                    {why: "a workspace squad"},
 	"labels/{id}":                    {why: "a workspace label"},
@@ -176,6 +180,18 @@ var privateProjectRouteRequests = map[string]privateRouteRequest{
 	"POST /api/tasks/{taskId}/reassign": {body: func(f *privateRouteFixture, _ string) string {
 		return fmt.Sprintf(`{"agent_id":%q}`, f.shared.agentID)
 	}},
+	"PATCH /api/memory/captures/{id}": {body: func(*privateRouteFixture, string) string {
+		return `{"expected_revision":1,"closeout":{"problem":{"goal":"probe"}}}`
+	}},
+	"PATCH /api/memory/entries/{id}/": {body: func(*privateRouteFixture, string) string {
+		return `{"expected_revision":1,"title":"Probe edit"}`
+	}},
+	"POST /api/memory/entries/{id}/revise": {body: func(*privateRouteFixture, string) string {
+		return `{"title":"Probe revision"}`
+	}},
+	"POST /api/memory/entries/{id}/{action:approve|reject|retire}": {body: func(*privateRouteFixture, string) string {
+		return `{"expected_revision":1,"reason":"Probe review"}`
+	}},
 }
 
 type privateRouteShared struct {
@@ -221,6 +237,29 @@ func (f *privateRouteFixture) issueRun() string {
 		return f.fx.Task(f.t, f.shared.agentID, dbfx.Cols{
 			"issue_id": f.issue(), "runtime_id": f.shared.runtimeID, "status": "failed",
 			"originator_user_id": f.shared.insiderID, "accountable_user_id": f.shared.insiderID,
+		})
+	})
+}
+
+func (f *privateRouteFixture) memoryCapture() string {
+	return f.once("memoryCapture", func() string {
+		taskID := f.issueRun()
+		return f.fx.Insert(f.t, "memory_capture", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "task_id": taskID, "issue_id": f.issue(),
+			"project_id": f.projectID, "agent_id": f.shared.agentID, "assignment_id": taskID,
+			"attempt": 1, "resolution_cycle": 1, "outcome": "failed", "cost_status": "unavailable",
+		})
+	})
+}
+
+func (f *privateRouteFixture) memoryEntry() string {
+	return f.once("memoryEntry", func() string {
+		return f.fx.Insert(f.t, "knowledge_entry", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "project_id": f.projectID, "kind": "lesson",
+			"title": "Private memory probe", "summary": "Probe", "body": dbfx.Raw(`'{}'::jsonb`),
+			"status": "draft", "source_issue_ids": dbfx.Raw(fmt.Sprintf(`ARRAY['%s'::uuid]`, f.issue())),
+			"source_links":    dbfx.Raw(`'[{"kind":"url","url":"https://example.test/probe","label":"Probe"}]'::jsonb`),
+			"created_by_type": "member", "created_by_id": f.shared.insiderID,
 		})
 	})
 }

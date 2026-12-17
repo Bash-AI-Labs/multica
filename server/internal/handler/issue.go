@@ -5081,6 +5081,32 @@ func (h *Handler) deleteIssuesAndCollectAttachmentURLs(ctx context.Context, issu
 		} else if !errors.Is(contextErr, pgx.ErrNoRows) {
 			return issueDeleteResult{}, fmt.Errorf("load issue source context for delete: %w", contextErr)
 		}
+		flaggedEntries, err := qtx.FlagMemoryEntriesForDeletedIssue(ctx, db.FlagMemoryEntriesForDeletedIssueParams{
+			WorkspaceID: issue.WorkspaceID,
+			IssueID:     issue.ID,
+		})
+		if err != nil {
+			return issueDeleteResult{}, fmt.Errorf("flag memory entries for deleted issue: %w", err)
+		}
+		for _, entry := range flaggedEntries {
+			snapshot, marshalErr := json.Marshal(entry)
+			if marshalErr != nil {
+				return issueDeleteResult{}, fmt.Errorf("marshal flagged memory entry: %w", marshalErr)
+			}
+			if _, eventErr := tx.Exec(ctx, `
+				INSERT INTO knowledge_entry_event
+					(workspace_id, entry_id, revision, action, snapshot, actor_type, reason)
+				VALUES ($1, $2, $3, 'access_flagged', $4, 'system', 'source_issue_deleted')
+			`, issue.WorkspaceID, entry.ID, entry.Revision, snapshot); eventErr != nil {
+				return issueDeleteResult{}, fmt.Errorf("audit flagged memory entry: %w", eventErr)
+			}
+		}
+		if err := qtx.DeleteMemoryForIssue(ctx, db.DeleteMemoryForIssueParams{
+			WorkspaceID: issue.WorkspaceID,
+			IssueID:     issue.ID,
+		}); err != nil {
+			return issueDeleteResult{}, fmt.Errorf("delete issue memory: %w", err)
+		}
 		if err := qtx.DeleteIssue(ctx, db.DeleteIssueParams{ID: issue.ID, WorkspaceID: issue.WorkspaceID}); err != nil {
 			return issueDeleteResult{}, fmt.Errorf("delete issue: %w", err)
 		}

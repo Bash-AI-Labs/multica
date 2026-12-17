@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS memory_import_checkpoint;
+DROP TABLE IF EXISTS memory_claim_retrieval;
+DROP TABLE IF EXISTS knowledge_outcome;
+DROP TABLE IF EXISTS knowledge_citation;
+DROP TABLE IF EXISTS knowledge_delivery;
+DROP TABLE IF EXISTS knowledge_entry_event;
+DROP TABLE IF EXISTS knowledge_entry;
+DROP TABLE IF EXISTS memory_capture_failure;
+DROP TABLE IF EXISTS memory_capture;

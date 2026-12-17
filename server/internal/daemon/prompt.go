@@ -88,6 +88,13 @@ func perTurnContextBlocks(task Task, opts promptOpts) string {
 	b.WriteString(execenv.BuildConnectedAppsBlock(task.ConnectedApps))
 	b.WriteString(buildJoinedWakeupsBlock(task.WakeupJoined))
 	b.WriteString(buildProjectWorkflowBlock(task))
+	if strings.TrimSpace(task.MemoryContext) != "" {
+		b.WriteString("\n")
+		b.WriteString(task.MemoryContext)
+		if !strings.HasSuffix(task.MemoryContext, "\n") {
+			b.WriteString("\n")
+		}
+	}
 	b.WriteString(buildParentIssueBlock(task))
 	b.WriteString(buildActiveSiblingRunsBlock(task))
 	return b.String()

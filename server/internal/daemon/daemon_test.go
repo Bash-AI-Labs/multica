@@ -1051,6 +1051,15 @@ func TestSessionContinuityNoticeMatchesSurface(t *testing.T) {
 	}
 }
 
+func TestPerTurnContextBlocksRendersOrganizationalMemory(t *testing.T) {
+	t.Parallel()
+	const memory = "## Organizational Memory\n\nQuoted reference."
+	got := perTurnContextBlocks(Task{MemoryContext: memory}, promptOpts{})
+	if !strings.Contains(got, memory) {
+		t.Fatalf("per-turn context missing organizational memory: %q", got)
+	}
+}
+
 // TestBackendResumeContinuityNoticeSuppressedWhenPromptAlreadyHasIt is the
 // count guard Elon asked for, on the combination that actually occurs: the
 // codex overflow fresh retry. The daemon appends the notice to the prompt AND

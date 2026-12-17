@@ -1771,6 +1771,10 @@ func (h *Handler) deleteWorkspaceDataTimed(ctx context.Context, wsID pgtype.UUID
 		{
 			// Bounded batches. Replaces both the task-keyed arms of the old
 			// leaf data statement and the separate whole-workspace task delete.
+			name: "delete organizational memory",
+			run:  func() error { return qtx.DeleteMemoryForWorkspace(ctx, wsID) },
+		},
+		{
 			name: "delete tasks",
 			run:  func() error { return deleteWorkspaceTasks(ctx, qtx, wsID) },
 		},

@@ -388,6 +388,9 @@ func (h *Handler) accountDeletionPersonalData(ctx context.Context, deletionID, u
 		report.ChatSessionsDeleted++
 	}
 
+	if err := h.Queries.AnonymizeMemoryActor(ctx, userID); err != nil {
+		return err
+	}
 	if err := h.Queries.DeletePersonalDataByUser(ctx, userID); err != nil {
 		return err
 	}
