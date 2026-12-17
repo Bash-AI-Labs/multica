@@ -75,6 +75,10 @@ func TestAvailableCommandsKeepsCompressedContracts(t *testing.T) {
 					"a plain cancel leaves no link",
 					// comment add: the file-first mandate stays at the call site.
 					"Agent-authored bodies MUST use `--content-file` with a file inside your working directory",
+					// memory: citation and closeout are agent surfaces, approval is not.
+					"`multica memory cite <entry-id> [--note \"...\"]`",
+					"`multica memory closeout` submits structured facts for this task",
+					"Neither command approves memory",
 					// repo checkout: both keep conditions, the clean-checkout
 					// counter-case, and the destructive flag's limit.
 					"keeps a checkout that has uncommitted or unpushed work, or is already on this task's branch, and only fetches",

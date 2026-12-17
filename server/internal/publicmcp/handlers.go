@@ -50,6 +50,10 @@ func (s *Service) runTool(ctx context.Context, cc *callContext, name string, arg
 		res, err = s.handleListDocs(ctx, cc, ws, args)
 	case toolGetDoc:
 		res, err = s.handleGetDoc(ctx, cc, ws, args)
+	case toolSearchMemory:
+		res, err = s.handleSearchMemory(ctx, cc, ws, args)
+	case toolGetMemoryEntry:
+		res, err = s.handleGetMemoryEntry(ctx, cc, ws, args)
 	case toolListAgentsAndSquads:
 		res, err = s.handleListAgentsAndSquads(ctx, cc, ws)
 	case toolCreateIssue:
@@ -62,6 +66,10 @@ func (s *Service) runTool(ctx context.Context, cc *callContext, name string, arg
 		res, err = s.handleCreateDoc(ctx, cc, ws, args)
 	case toolEditDoc:
 		res, err = s.handleEditDoc(ctx, cc, ws, args)
+	case toolSubmitMemoryCloseout:
+		res, err = s.handleSubmitMemoryCloseout(ctx, cc, ws, args)
+	case toolCiteMemoryEntry:
+		res, err = s.handleCiteMemoryEntry(ctx, cc, ws, args)
 	default:
 		err = fmt.Errorf("unknown tool: %s", name)
 	}
@@ -682,6 +690,41 @@ func (s *Service) handleGetDoc(ctx context.Context, cc *callContext, ws workspac
 	}, nil
 }
 
+func (s *Service) handleSearchMemory(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
+	query := strings.TrimSpace(stringArg(args, "query"))
+	if query == "" {
+		return nil, fmt.Errorf("query is required")
+	}
+	params := url.Values{}
+	params.Set("q", query)
+	params.Set("limit", strconv.Itoa(clampInt(intArg(args, "limit", 20), 1, 50)))
+	if issueID := strings.TrimSpace(stringArg(args, "issue_id")); issueID != "" {
+		params.Set("issue_id", issueID)
+	}
+	if projectID := strings.TrimSpace(stringArg(args, "project_id")); projectID != "" {
+		params.Set("project_id", projectID)
+	}
+	var response map[string]any
+	if err := s.invokeJSON(ctx, cc, http.MethodGet, "/api/memory/search?"+params.Encode(), ws.ID, nil, nil, &response); err != nil {
+		return nil, err
+	}
+	response["workspace"] = ws.Slug
+	return response, nil
+}
+
+func (s *Service) handleGetMemoryEntry(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
+	entryID := strings.TrimSpace(stringArg(args, "entry_id"))
+	if entryID == "" {
+		return nil, fmt.Errorf("entry_id is required")
+	}
+	var response map[string]any
+	if err := s.invokeJSON(ctx, cc, http.MethodGet, "/api/memory/entries/"+url.PathEscape(entryID), ws.ID, nil, nil, &response); err != nil {
+		return nil, err
+	}
+	response["workspace"] = ws.Slug
+	return response, nil
+}
+
 func (s *Service) handleListAgentsAndSquads(ctx context.Context, cc *callContext, ws workspaceSummary) (any, error) {
 	var (
 		agents []map[string]any
@@ -935,6 +978,41 @@ func (s *Service) handleEditDoc(ctx context.Context, cc *callContext, ws workspa
 		"workspace": ws.Slug,
 		"doc":       doc,
 	}, nil
+}
+
+func (s *Service) handleSubmitMemoryCloseout(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
+	taskID := strings.TrimSpace(stringArg(args, "task_id"))
+	if taskID == "" {
+		return nil, fmt.Errorf("task_id is required")
+	}
+	closeout, ok := args["closeout"].(map[string]any)
+	if !ok || closeout == nil {
+		return nil, fmt.Errorf("closeout must be an object")
+	}
+	var response map[string]any
+	if err := s.invokeJSON(ctx, cc, http.MethodPost, "/api/memory/tasks/"+url.PathEscape(taskID)+"/closeout", ws.ID, map[string]any{"closeout": closeout}, nil, &response); err != nil {
+		return nil, err
+	}
+	response["workspace"] = ws.Slug
+	return response, nil
+}
+
+func (s *Service) handleCiteMemoryEntry(ctx context.Context, cc *callContext, ws workspaceSummary, args map[string]any) (any, error) {
+	taskID := strings.TrimSpace(stringArg(args, "task_id"))
+	entryID := strings.TrimSpace(stringArg(args, "entry_id"))
+	if taskID == "" || entryID == "" {
+		return nil, fmt.Errorf("task_id and entry_id are required")
+	}
+	payload := map[string]any{"task_id": taskID, "entry_id": entryID}
+	if note := stringArg(args, "note"); note != "" {
+		payload["note"] = note
+	}
+	var response map[string]any
+	if err := s.invokeJSON(ctx, cc, http.MethodPost, "/api/memory/citations", ws.ID, payload, nil, &response); err != nil {
+		return nil, err
+	}
+	response["workspace"] = ws.Slug
+	return response, nil
 }
 
 type textEdit struct {

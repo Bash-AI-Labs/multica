@@ -236,6 +236,41 @@ func newFakeBackend(t *testing.T, calls *[]recordedCall) http.Handler {
 			{"id": "sq-1", "name": "Engineering Squad", "leader_id": "ag-0", "member_count": 4},
 		})
 	})
+	r.Get("/api/memory/search", func(w http.ResponseWriter, req *http.Request) {
+		record(req)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"results": []map[string]any{{
+				"entry": map[string]any{
+					"id": "33333333-3333-3333-3333-333333333333", "kind": "lesson",
+					"title": "Retry safely", "summary": "Use an idempotency key", "status": "approved", "revision": 2,
+				},
+				"score": 4.5, "explanation": "same project; text match", "snippet": "Use an idempotency key",
+			}},
+		})
+	})
+	r.Get("/api/memory/entries/{id}", func(w http.ResponseWriter, req *http.Request) {
+		record(req)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"entry": map[string]any{
+				"id": chi.URLParam(req, "id"), "kind": "lesson", "title": "Retry safely",
+				"summary": "Use an idempotency key", "status": "approved", "revision": 2,
+			},
+			"events": []any{}, "delivery_count": 1, "citation_count": 2, "gaps": []string{"outcome_unknown"},
+		})
+	})
+	r.Post("/api/memory/tasks/{taskId}/closeout", func(w http.ResponseWriter, req *http.Request) {
+		body := record(req)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"capture": map[string]any{
+				"id": "44444444-4444-4444-4444-444444444444", "task_id": chi.URLParam(req, "taskId"),
+				"closeout": body["closeout"], "revision": 1, "gaps": []string{"cost_unavailable"},
+			},
+		})
+	})
+	r.Post("/api/memory/citations", func(w http.ResponseWriter, req *http.Request) {
+		record(req)
+		writeJSON(w, http.StatusCreated, map[string]any{"id": "55555555-5555-5555-5555-555555555555", "created": true})
+	})
 
 	return r
 }
@@ -362,7 +397,7 @@ func TestReadOnlyScopeHidesAndDeniesWriteTools(t *testing.T) {
 		Scopes: []string{auth.PATScopeMCPRead},
 	}
 
-	// tools/list must expose only the 8 read tools.
+	// tools/list must expose only the 10 read tools.
 	rec := postMCP(t, svc, "/mcp", readOnlyPAT, map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
@@ -378,8 +413,8 @@ func TestReadOnlyScopeHidesAndDeniesWriteTools(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil {
 		t.Fatalf("unmarshal tools/list: %v", err)
 	}
-	if len(listResp.Result.Tools) != 8 {
-		t.Fatalf("read-only tools count = %d, want 8", len(listResp.Result.Tools))
+	if len(listResp.Result.Tools) != 10 {
+		t.Fatalf("read-only tools count = %d, want 10", len(listResp.Result.Tools))
 	}
 	for _, tool := range listResp.Result.Tools {
 		if spec, _ := lookupTool(tool.Name); spec.write {
@@ -388,7 +423,10 @@ func TestReadOnlyScopeHidesAndDeniesWriteTools(t *testing.T) {
 	}
 
 	// Calling a write tool directly must be denied before hitting backend.
-	for _, writeTool := range []string{toolCreateIssue, toolUpdateIssue, toolAddComment, toolCreateDoc, toolEditDoc} {
+	for _, writeTool := range []string{
+		toolCreateIssue, toolUpdateIssue, toolAddComment, toolCreateDoc, toolEditDoc,
+		toolSubmitMemoryCloseout, toolCiteMemoryEntry,
+	} {
 		rec := postMCP(t, svc, "/w/acme/mcp", readOnlyPAT, map[string]any{
 			"jsonrpc": "2.0",
 			"id":      2,
@@ -470,7 +508,7 @@ func TestWorkspaceBindingPreventsCrossWorkspaceAccess(t *testing.T) {
 	}
 }
 
-func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
+func TestAll17ToolsHappyPathAndActorStamp(t *testing.T) {
 	var calls []recordedCall
 	svc := New(Config{Backend: newFakeBackend(t, &calls), AppURL: "https://multica.ai"})
 	rwPAT := middleware.PATAuth{
@@ -479,7 +517,7 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		Scopes:      []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
 	}
 
-	// 1. tools/list returns all 13 tools
+	// 1. tools/list returns all 17 tools
 	rec := postMCP(t, svc, "/w/acme/mcp", rwPAT, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	var listResp struct {
 		Result struct {
@@ -487,8 +525,8 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		} `json:"result"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &listResp)
-	if len(listResp.Result.Tools) != 13 {
-		t.Fatalf("tools/list count = %d, want 13", len(listResp.Result.Tools))
+	if len(listResp.Result.Tools) != 17 {
+		t.Fatalf("tools/list count = %d, want 17", len(listResp.Result.Tools))
 	}
 
 	callTool := func(name string, args map[string]any) map[string]any {
@@ -532,7 +570,20 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		t.Fatalf("expected deep link on get_doc, got %v", docRes["doc"])
 	}
 
-	// 8. list_agents_and_squads (must NOT leak custom_env, and must preserve squad leader_id!)
+	// 8. search_memory & 9. get_memory_entry
+	memorySearch := callTool(toolSearchMemory, map[string]any{
+		"query": "retry", "issue_id": "66666666-6666-6666-6666-666666666666",
+		"project_id": "77777777-7777-7777-7777-777777777777", "limit": 4,
+	})
+	if len(memorySearch["results"].([]any)) != 1 {
+		t.Fatalf("search_memory unexpected result: %v", memorySearch)
+	}
+	memoryEntry := callTool(toolGetMemoryEntry, map[string]any{"entry_id": "33333333-3333-3333-3333-333333333333"})
+	if memoryEntry["entry"].(map[string]any)["title"] != "Retry safely" {
+		t.Fatalf("get_memory_entry unexpected result: %v", memoryEntry)
+	}
+
+	// 10. list_agents_and_squads (must NOT leak custom_env, and must preserve squad leader_id!)
 	asRes := callTool(toolListAgentsAndSquads, map[string]any{})
 	agent0 := asRes["agents"].([]any)[0].(map[string]any)
 	if _, leaked := agent0["custom_env"]; leaked {
@@ -543,7 +594,7 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		t.Fatalf("list_agents_and_squads squad leader_id = %v, want ag-0", squad0["leader_id"])
 	}
 
-	// 9. create_issue
+	// 11. create_issue
 	created := callTool(toolCreateIssue, map[string]any{
 		"title":         "Ship MCP",
 		"assignee_type": "agent",
@@ -553,7 +604,7 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		t.Fatalf("unexpected create_issue result: %v", created)
 	}
 
-	// 10. update_issue with description_edits + status + empty-string field clears
+	// 12. update_issue with description_edits + status + empty-string field clears
 	_ = callTool(toolUpdateIssue, map[string]any{
 		"issue":             "ACM-42",
 		"status":            "in_review",
@@ -563,7 +614,7 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		"description_edits": []map[string]any{{"old_text": "a", "new_text": "b"}},
 	})
 
-	// 11. add_comment with idempotency_key
+	// 13. add_comment with idempotency_key
 	_ = callTool(toolAddComment, map[string]any{
 		"issue":             "ACM-42",
 		"content":           "Looks good",
@@ -571,10 +622,10 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		"idempotency_key":   "idem-123",
 	})
 
-	// 12. create_doc
+	// 14. create_doc
 	_ = callTool(toolCreateDoc, map[string]any{"title": "New Spec", "content": "# Spec"})
 
-	// 13. edit_doc (find-and-replace) and edit_doc (base_revision)
+	// 15. edit_doc (find-and-replace) and edit_doc (base_revision)
 	_ = callTool(toolEditDoc, map[string]any{
 		"doc_id": "11111111-1111-1111-1111-111111111111",
 		"edits":  []map[string]any{{"old_text": "Details here.", "new_text": "Updated."}},
@@ -585,10 +636,27 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 		"base_revision": 4,
 	})
 
+	// 16. submit_memory_closeout & 17. cite_memory_entry
+	closeout := callTool(toolSubmitMemoryCloseout, map[string]any{
+		"task_id":  "88888888-8888-8888-8888-888888888888",
+		"closeout": map[string]any{"problem": map[string]any{"goal": "Fix retries"}},
+	})
+	if closeout["capture"].(map[string]any)["task_id"] != "88888888-8888-8888-8888-888888888888" {
+		t.Fatalf("submit_memory_closeout unexpected result: %v", closeout)
+	}
+	citation := callTool(toolCiteMemoryEntry, map[string]any{
+		"task_id": "88888888-8888-8888-8888-888888888888", "entry_id": "33333333-3333-3333-3333-333333333333",
+		"note": "Applied retry guidance",
+	})
+	if citation["created"] != true {
+		t.Fatalf("cite_memory_entry unexpected result: %v", citation)
+	}
+
 	// Every backend invocation must carry X-Actor-Source: mcp and X-User-ID: user-1.
 	if len(calls) == 0 {
 		t.Fatal("expected backend calls")
 	}
+
 	foundIdem := false
 	foundNullClear := false
 	foundStatusCategories := false
@@ -621,6 +689,33 @@ func TestAll13ToolsHappyPathAndActorStamp(t *testing.T) {
 	}
 	if !foundStatusCategories {
 		t.Fatal("get_project_context did not use status_categories=unstarted,started for bounded open issues")
+	}
+}
+
+func TestMemoryToolMetadataAndNoApprovalSurface(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		wantWrite bool
+	}{
+		{name: toolSearchMemory},
+		{name: toolGetMemoryEntry},
+		{name: toolSubmitMemoryCloseout, wantWrite: true},
+		{name: toolCiteMemoryEntry, wantWrite: true},
+	} {
+		spec, ok := lookupTool(tc.name)
+		if !ok {
+			t.Fatalf("tool %q is not registered", tc.name)
+		}
+		if spec.write != tc.wantWrite {
+			t.Errorf("tool %q write=%v, want %v", tc.name, spec.write, tc.wantWrite)
+		}
+		annotations := spec.definition["annotations"].(map[string]any)
+		if annotations["readOnlyHint"] != !tc.wantWrite || annotations["destructiveHint"] != false {
+			t.Errorf("tool %q annotations=%v", tc.name, annotations)
+		}
+	}
+	if _, ok := lookupTool("approve_memory_entry"); ok {
+		t.Fatal("public MCP must not expose memory approval")
 	}
 }
 

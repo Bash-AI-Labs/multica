@@ -679,6 +679,42 @@ multica repo checkout https://github.com/org/monorepo [--ref <ref>] [--fresh] \
 
 Cone-mode sparse checkout materializes only the listed repository-relative directories plus root files. Resolution precedence is `--no-sparse` > CLI `--sparse-paths` > project `github_repo` `sparse_paths` (`multica project resource add/update --sparse-paths`, `update --clear-sparse-paths`) > workspace repo `sparse_paths` > full checkout. `--no-sparse` only applies to a fresh checkout (such as a repository's first checkout in a task, or with `--fresh`, which discards uncommitted changes); kept checkouts preserve their existing sparse state. Expand an existing checkout on demand without discarding work using `git -C <path> sparse-checkout add <dir>` or `git -C <path> sparse-checkout disable` (to expand it fully).
 
+## Organizational Memory
+
+```bash
+multica memory search "retry timeout" --issue <issue-uuid> --project <project-uuid>
+multica memory search "retry timeout" --limit 5 --output json
+multica memory get <entry-id> --output json
+
+# MULTICA_TASK_ID supplies --task inside a daemon task.
+multica memory closeout --goal "Stop duplicate retries" \
+  --decision "Use an idempotency key" \
+  --procedure-step "Add the key before dispatch" \
+  --procedure-step "Replay the same request" \
+  --test-results "Replay created no duplicate"
+multica memory closeout --task <task-id> --file ./closeout.json --output json
+
+multica memory propose --kind lesson --title "Idempotent retries" \
+  --summary "Use a stable key and verify with replay" --from-capture <capture-id>
+multica memory propose --kind procedure --title "Recovery procedure" \
+  --summary "Restore service safely" --body-file ./memory-body.json
+multica memory revise <entry-id> --title "Idempotent retries v2" --body-file ./memory-body.json
+
+multica memory cite <entry-id> --note "Applied the replay check"
+multica memory cite <entry-id> --task <task-id>
+
+multica memory outcome --metric latency --unit ms --baseline 240 --observed 120 \
+  --window-start 2026-01-01T00:00:00Z --window-end 2026-01-08T00:00:00Z \
+  --evidence "Experiment dashboard" --entry <entry-id> --issue <issue-id>
+```
+
+Every command supports `--output table|json`. `closeout --file`, `propose
+--body-file`, and `revise --body-file` read JSON objects. File inputs must be
+inside the current working directory unless `--allow-external-file` is passed.
+API error codes such as `revision_conflict`, `forbidden`, and missing-data gaps
+remain visible to automation. Approval and rejection are intentionally not CLI
+commands; agents propose drafts and revisions for a human reviewer.
+
 ## Issues
 
 ### List Issues

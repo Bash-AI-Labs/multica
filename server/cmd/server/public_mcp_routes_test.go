@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,14 +43,25 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	fx.WorkspaceID = wsA
 	publicProject := fx.Project(t, "Public Roadmap")
 	privateProject := fx.Project(t, "Secret Project", dbfx.Cols{"visibility": "private"})
-	fx.Issue(t, "Public task", dbfx.Cols{"project_id": publicProject})
-	fx.Issue(t, "Secret task", dbfx.Cols{"project_id": privateProject})
+	publicIssue := fx.Issue(t, "Public task", dbfx.Cols{"project_id": publicProject})
+	privateIssue := fx.Issue(t, "Secret task", dbfx.Cols{"project_id": privateProject})
+	privateMemory := fx.Insert(t, "knowledge_entry", dbfx.Cols{
+		"workspace_id": wsA, "project_id": privateProject, "kind": "lesson",
+		"title": "Secret retry memory", "summary": "Private correction", "body": dbfx.Raw(`'{}'::jsonb`),
+		"status": "approved", "source_issue_ids": dbfx.Raw(fmt.Sprintf("ARRAY['%s'::uuid]", privateIssue)),
+		"source_links": dbfx.Raw(`'[]'::jsonb`), "created_by_type": "member", "created_by_id": fx.UserID,
+		"reviewed_by": fx.UserID, "reviewed_at": dbfx.Raw("now()"), "approved_at": dbfx.Raw("now()"),
+	})
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
 
 	ownerRWToken := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsA)
 	ownerROToken := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead}, wsA)
 	memberROToken := mintScopedPATDirect(t, memberUser, []string{auth.PATScopeMCPRead}, wsA)
+	privateAccessJWT, err := generateTestJWT(memberUser, "mcp-member@example.test", "MCP Member")
+	if err != nil {
+		t.Fatalf("sign member JWT: %v", err)
+	}
 
 	// 1. MCP-scoped PATs must be rejected on regular REST API routes and daemon routes.
 	for _, tc := range []struct {
@@ -224,6 +236,100 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 		if raw.(map[string]any)["title"] == "Secret task" {
 			t.Fatal("private project issue leaked to non-member via MCP list_issues")
 		}
+	}
+
+	// 5b. The same private memory fixture is hidden through the UI API and MCP.
+	callAPI := func(token, method, path string, body []byte) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Workspace-ID", wsA)
+		if len(body) > 0 {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	searchRec := callAPI(privateAccessJWT, http.MethodGet, "/api/memory/search?q=secret", nil)
+	if searchRec.Code != http.StatusOK || strings.Contains(searchRec.Body.String(), privateMemory) {
+		t.Fatalf("private memory leaked through UI search: status=%d body=%s", searchRec.Code, searchRec.Body.String())
+	}
+	getRec := callAPI(privateAccessJWT, http.MethodGet, "/api/memory/entries/"+privateMemory, nil)
+	if getRec.Code != http.StatusNotFound {
+		t.Fatalf("private memory UI get status=%d body=%s, want 404", getRec.Code, getRec.Body.String())
+	}
+	_, memorySearch, memorySearchErr := callMCP(memberROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+		"jsonrpc": "2.0", "id": 91, "method": "tools/call",
+		"params": map[string]any{"name": "search_memory", "arguments": map[string]any{"query": "secret"}},
+	})
+	if memorySearchErr {
+		t.Fatalf("search_memory failed: %v", memorySearch)
+	}
+	if results := memorySearch["results"].([]any); len(results) != 0 {
+		t.Fatalf("private memory leaked through MCP search: %v", results)
+	}
+	_, memoryGet, memoryGetErr := callMCP(memberROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+		"jsonrpc": "2.0", "id": 92, "method": "tools/call",
+		"params": map[string]any{"name": "get_memory_entry", "arguments": map[string]any{"entry_id": privateMemory}},
+	})
+	if !memoryGetErr || !strings.Contains(memoryGet["error"].(string), "404") {
+		t.Fatalf("private memory MCP get err=%v payload=%v, want hidden 404", memoryGetErr, memoryGet)
+	}
+
+	// 5c. An assignment with no GitHub artifact can submit a closeout and cite memory.
+	memoryRuntime := fx.Runtime(t, "Memory runtime", dbfx.Cols{"owner_id": fx.UserID})
+	memoryAgent := fx.Agent(t, "Memory agent", memoryRuntime, dbfx.Cols{"owner_id": fx.UserID})
+	memoryTask := fx.Task(t, memoryAgent, dbfx.Cols{
+		"issue_id": publicIssue, "runtime_id": memoryRuntime, "status": "running", "attempt": 1, "max_attempts": 1,
+		"originator_user_id": fx.UserID, "accountable_user_id": fx.UserID,
+		"started_at": dbfx.Raw("now() - interval '1 minute'"),
+	})
+	publicMemory := fx.Insert(t, "knowledge_entry", dbfx.Cols{
+		"workspace_id": wsA, "kind": "procedure", "title": "Artifact-free procedure",
+		"summary": "Reusable without a GitHub artifact", "body": dbfx.Raw(`'{}'::jsonb`), "status": "approved",
+		"source_links":    dbfx.Raw(`'[{"kind":"doc","url":"https://example.invalid/procedure","label":"procedure"}]'::jsonb`),
+		"created_by_type": "member", "created_by_id": fx.UserID, "reviewed_by": fx.UserID,
+		"reviewed_at": dbfx.Raw("now()"), "approved_at": dbfx.Raw("now()"),
+	})
+	_, closeoutPayload, closeoutErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+		"jsonrpc": "2.0", "id": 93, "method": "tools/call",
+		"params": map[string]any{"name": "submit_memory_closeout", "arguments": map[string]any{
+			"task_id":  memoryTask,
+			"closeout": map[string]any{"implementation": map[string]any{"summary": "Completed without a GitHub artifact"}},
+		}},
+	})
+	if closeoutErr || closeoutPayload["capture"].(map[string]any)["task_id"] != memoryTask {
+		t.Fatalf("artifact-free closeout err=%v payload=%v", closeoutErr, closeoutPayload)
+	}
+	_, citePayload, citeErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+		"jsonrpc": "2.0", "id": 94, "method": "tools/call",
+		"params": map[string]any{"name": "cite_memory_entry", "arguments": map[string]any{
+			"task_id": memoryTask, "entry_id": publicMemory, "note": "Applied the procedure",
+		}},
+	})
+	if citeErr || citePayload["created"] != true {
+		t.Fatalf("artifact-free citation err=%v payload=%v", citeErr, citePayload)
+	}
+
+	// 5d. An agent actor cannot approve its own draft through the REST review endpoint.
+	agentDraft := fx.Insert(t, "knowledge_entry", dbfx.Cols{
+		"workspace_id": wsA, "kind": "lesson", "title": "Agent draft", "summary": "Needs human review",
+		"body": dbfx.Raw(`'{}'::jsonb`), "status": "draft",
+		"source_links":    dbfx.Raw(`'[{"kind":"url","url":"https://example.invalid/evidence","label":"evidence"}]'::jsonb`),
+		"created_by_type": "agent", "created_by_id": memoryAgent,
+	})
+	taskToken, err := auth.GenerateAgentTaskToken()
+	if err != nil {
+		t.Fatalf("generate task token: %v", err)
+	}
+	fx.Insert(t, "task_token", dbfx.Cols{
+		"token_hash": auth.HashToken(taskToken), "task_id": memoryTask, "agent_id": memoryAgent,
+		"workspace_id": wsA, "user_id": fx.UserID, "expires_at": dbfx.Raw("now() + interval '1 hour'"),
+	})
+	approveRec := callAPI(taskToken, http.MethodPost, "/api/memory/entries/"+agentDraft+"/approve",
+		[]byte(`{"expected_revision":1,"reason":"self approval"}`))
+	if approveRec.Code != http.StatusForbidden {
+		t.Fatalf("agent self-approval status=%d body=%s, want 403", approveRec.Code, approveRec.Body.String())
 	}
 
 	// 6. update_issue with empty strings clears project_id and assignee fields cleanly (no 400).

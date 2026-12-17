@@ -2,21 +2,25 @@ package publicmcp
 
 import "github.com/multica-ai/multica/server/internal/auth"
 
-// Public MCP tool names (13 semantic tools for M1).
+// Public MCP tool names.
 const (
-	toolListWorkspaces      = "list_workspaces"
-	toolSearch              = "search"
-	toolGetProjectContext   = "get_project_context"
-	toolListIssues          = "list_issues"
-	toolGetIssue            = "get_issue"
-	toolListDocs            = "list_docs"
-	toolGetDoc              = "get_doc"
-	toolListAgentsAndSquads = "list_agents_and_squads"
-	toolCreateIssue         = "create_issue"
-	toolUpdateIssue         = "update_issue"
-	toolAddComment          = "add_comment"
-	toolCreateDoc           = "create_doc"
-	toolEditDoc             = "edit_doc"
+	toolListWorkspaces       = "list_workspaces"
+	toolSearch               = "search"
+	toolGetProjectContext    = "get_project_context"
+	toolListIssues           = "list_issues"
+	toolGetIssue             = "get_issue"
+	toolListDocs             = "list_docs"
+	toolGetDoc               = "get_doc"
+	toolListAgentsAndSquads  = "list_agents_and_squads"
+	toolCreateIssue          = "create_issue"
+	toolUpdateIssue          = "update_issue"
+	toolAddComment           = "add_comment"
+	toolCreateDoc            = "create_doc"
+	toolEditDoc              = "edit_doc"
+	toolSearchMemory         = "search_memory"
+	toolGetMemoryEntry       = "get_memory_entry"
+	toolSubmitMemoryCloseout = "submit_memory_closeout"
+	toolCiteMemoryEntry      = "cite_memory_entry"
 )
 
 type toolSpec struct {
@@ -45,6 +49,13 @@ func init() {
 			"type":        "array",
 			"description": desc,
 			"items":       map[string]any{"type": "string"},
+		}
+	}
+	objectProp := func(desc string) map[string]any {
+		return map[string]any{
+			"type":                 "object",
+			"description":          desc,
+			"additionalProperties": true,
 		}
 	}
 	textEditsProp := func(desc string) map[string]any {
@@ -207,6 +218,43 @@ func init() {
 			},
 		},
 		{
+			name:  toolSearchMemory,
+			write: false,
+			definition: map[string]any{
+				"name":        toolSearchMemory,
+				"description": "Search approved organizational memory that is accessible in the selected workspace.",
+				"annotations": readAnnotations,
+				"inputSchema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"workspace":  wsProp,
+						"query":      strProp("Search terms."),
+						"issue_id":   strProp("Optional issue UUID used for direct-source ranking."),
+						"project_id": strProp("Optional project UUID used for same-project ranking."),
+						"limit":      intProp("Maximum results (default 20, max 50)."),
+					},
+					"required": []string{"query"},
+				},
+			},
+		},
+		{
+			name:  toolGetMemoryEntry,
+			write: false,
+			definition: map[string]any{
+				"name":        toolGetMemoryEntry,
+				"description": "Fetch one accessible organizational memory entry, including history, usage counts, and missing-data gaps.",
+				"annotations": readAnnotations,
+				"inputSchema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"workspace": wsProp,
+						"entry_id":  strProp("Memory entry UUID."),
+					},
+					"required": []string{"entry_id"},
+				},
+			},
+		},
+		{
 			name:  toolListAgentsAndSquads,
 			write: false,
 			definition: map[string]any{
@@ -218,6 +266,43 @@ func init() {
 					"properties": map[string]any{
 						"workspace": wsProp,
 					},
+				},
+			},
+		},
+		{
+			name:  toolSubmitMemoryCloseout,
+			write: true,
+			definition: map[string]any{
+				"name":        toolSubmitMemoryCloseout,
+				"description": "Submit structured closeout facts for a Multica task. This can be used even when the assignment has no GitHub artifact.",
+				"annotations": writeAnnotations(true),
+				"inputSchema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"workspace": wsProp,
+						"task_id":   strProp("Task UUID."),
+						"closeout":  objectProp("Structured closeout sections: problem, decision, implementation, failure, procedure, and outcome."),
+					},
+					"required": []string{"task_id", "closeout"},
+				},
+			},
+		},
+		{
+			name:  toolCiteMemoryEntry,
+			write: true,
+			definition: map[string]any{
+				"name":        toolCiteMemoryEntry,
+				"description": "Cite an accessible memory entry from a Multica task. Repeating the same task and entry is idempotent.",
+				"annotations": writeAnnotations(true),
+				"inputSchema": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"workspace": wsProp,
+						"task_id":   strProp("Task UUID."),
+						"entry_id":  strProp("Memory entry UUID."),
+						"note":      strProp("Optional note describing how the entry was used."),
+					},
+					"required": []string{"task_id", "entry_id"},
 				},
 			},
 		},
