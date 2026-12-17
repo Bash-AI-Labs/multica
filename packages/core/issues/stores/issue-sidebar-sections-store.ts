@@ -12,6 +12,7 @@ export const ISSUE_SIDEBAR_SECTIONS = [
   "plugins",
   "parent",
   "relations",
+  "memory",
   "pull_requests",
   "environments",
   "deliverables",

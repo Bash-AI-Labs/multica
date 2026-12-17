@@ -131,6 +131,23 @@ import type {
   AccountDeletionBlocker,
   AccountDeletionPreflight,
 } from "../types";
+import type {
+  IssueMemoryResponse,
+  ListMemoryEntriesResponse,
+  MemoryBody,
+  MemoryBusinessImpact,
+  MemoryCapture,
+  MemoryEntry,
+  MemoryEntryDetailResponse,
+  MemoryEntryResponse,
+  MemoryImportPreviewResponse,
+  MemoryImportResponse,
+  MemoryMetrics,
+  MemoryOutcomesResponse,
+  MemoryRevisionResponse,
+  MemorySearchResponse,
+  MemorySettingsResponse,
+} from "../memory/types";
 import type { CreateFeedbackResponse } from "../feedback/types";
 
 export const PluginConfigFieldSchema = z.object({
@@ -841,6 +858,641 @@ export const ResourceLabelsResponseSchema = z.object({
 
 export const EMPTY_RESOURCE_LABELS_RESPONSE: ResourceLabelsResponse = {
   labels: [],
+};
+
+const MemoryLinkSchema = z.object({
+  kind: z.string().optional().default("url"),
+  url: z.string().optional().default(""),
+  label: z.string().optional().default(""),
+}).loose();
+
+const MemoryGapSchema = z.union([
+  z.string().transform((code) => ({ code })),
+  z.object({
+    code: z.string(),
+    detail: z.string().optional(),
+  }).loose(),
+]);
+
+function memoryArray<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => value ?? [],
+    lenientArray(schema),
+  );
+}
+
+export const EMPTY_MEMORY_BODY: MemoryBody = {
+  problem: { goal: "", constraints: "" },
+  decision: { choice: "", rationale: "", alternatives: [] },
+  implementation: { summary: "", links: [] },
+  failure: { symptom: "", cause: "", remedy: "", risks: "" },
+  procedure: {
+    steps: [],
+    applicability: "",
+    evaluation_criteria: "",
+    test_results: "",
+  },
+  outcome: { observed: "", evidence: "", observed_at: null },
+};
+
+export const MemoryBodySchema = z.object({
+  problem: z.object({
+    goal: z.string().optional().default(""),
+    constraints: z.string().optional().default(""),
+  }).loose().optional().default(() => ({ goal: "", constraints: "" })),
+  decision: z.object({
+    choice: z.string().optional().default(""),
+    rationale: z.string().optional().default(""),
+    alternatives: z.array(z.object({
+      option: z.string().optional().default(""),
+      rejected_because: z.string().optional().default(""),
+    }).loose()).optional().catch([]).default([]),
+  }).loose().optional().default(() => ({
+    choice: "",
+    rationale: "",
+    alternatives: [],
+  })),
+  implementation: z.object({
+    summary: z.string().optional().default(""),
+    links: z.array(MemoryLinkSchema).optional().catch([]).default([]),
+  }).loose().optional().default(() => ({ summary: "", links: [] })),
+  failure: z.object({
+    symptom: z.string().optional().default(""),
+    cause: z.string().optional().default(""),
+    remedy: z.string().optional().default(""),
+    risks: z.string().optional().default(""),
+  }).loose().optional().default(() => ({
+    symptom: "",
+    cause: "",
+    remedy: "",
+    risks: "",
+  })),
+  procedure: z.object({
+    steps: z.array(z.string()).optional().catch([]).default([]),
+    applicability: z.string().optional().default(""),
+    evaluation_criteria: z.string().optional().default(""),
+    test_results: z.string().optional().default(""),
+  }).loose().optional().default(() => ({
+    steps: [],
+    applicability: "",
+    evaluation_criteria: "",
+    test_results: "",
+  })),
+  outcome: z.object({
+    observed: z.string().optional().default(""),
+    evidence: z.string().optional().default(""),
+    observed_at: z.string().nullable().optional().default(null),
+  }).loose().optional().default(() => ({
+    observed: "",
+    evidence: "",
+    observed_at: null,
+  })),
+}).loose();
+
+const MemoryBodyWithFallbackSchema = z.preprocess(
+  (value) => value ?? {},
+  MemoryBodySchema,
+);
+
+export const MemoryEntrySummarySchema = z.object({
+  id: z.string(),
+  kind: z.string().optional().default("lesson"),
+  title: z.string().optional().default(""),
+  summary: z.string().optional().default(""),
+  status: z.string().optional().default("draft"),
+  revision: z.number().optional().default(1),
+  project_id: z.string().nullable().optional().default(null),
+  access_review_required: z.boolean().optional().default(false),
+  source_issue_ids: z.array(z.string()).optional().catch([]).default([]),
+  supersedes_id: z.string().nullable().optional().default(null),
+  superseded_by_id: z.string().nullable().optional().default(null),
+  conflicts_with_ids: z.array(z.string()).optional().catch([]).default([]),
+  created_by_type: z.string().optional().default("user"),
+  created_by_id: z.string().optional().default(""),
+  reviewed_by: z.string().nullable().optional().default(null),
+  approved_at: z.string().nullable().optional().default(null),
+  updated_at: z.string().optional().default(""),
+}).loose();
+
+export const MemoryEntrySchema = MemoryEntrySummarySchema.extend({
+  body: MemoryBodyWithFallbackSchema,
+  source_capture_ids: z.array(z.string()).optional().catch([]).default([]),
+  source_links: z.array(MemoryLinkSchema).optional().catch([]).default([]),
+  review_reason: z.string().nullable().optional().default(null),
+  created_at: z.string().optional().default(""),
+}).loose();
+
+export const EMPTY_MEMORY_ENTRY: MemoryEntry = {
+  id: "",
+  kind: "lesson",
+  title: "",
+  summary: "",
+  status: "draft",
+  revision: 1,
+  project_id: null,
+  access_review_required: false,
+  source_issue_ids: [],
+  supersedes_id: null,
+  superseded_by_id: null,
+  conflicts_with_ids: [],
+  created_by_type: "user",
+  created_by_id: "",
+  reviewed_by: null,
+  approved_at: null,
+  updated_at: "",
+  body: EMPTY_MEMORY_BODY,
+  source_capture_ids: [],
+  source_links: [],
+  review_reason: null,
+  created_at: "",
+};
+
+const MemoryEntryEventSchema = z.object({
+  id: z.string(),
+  entry_id: z.string().optional().default(""),
+  revision: z.number().optional().default(1),
+  action: z.string().optional().default("edited"),
+  snapshot: MemoryEntrySchema.optional().default(() => ({
+    id: "",
+    kind: "lesson",
+    title: "",
+    summary: "",
+    status: "draft",
+    revision: 1,
+    project_id: null,
+    access_review_required: false,
+    source_issue_ids: [],
+    supersedes_id: null,
+    superseded_by_id: null,
+    conflicts_with_ids: [],
+    created_by_type: "user",
+    created_by_id: "",
+    reviewed_by: null,
+    approved_at: null,
+    updated_at: "",
+    source_capture_ids: [],
+    source_links: [],
+    review_reason: null,
+    created_at: "",
+    body: {
+      problem: { goal: "", constraints: "" },
+      decision: { choice: "", rationale: "", alternatives: [] },
+      implementation: { summary: "", links: [] },
+      failure: { symptom: "", cause: "", remedy: "", risks: "" },
+      procedure: {
+        steps: [],
+        applicability: "",
+        evaluation_criteria: "",
+        test_results: "",
+      },
+      outcome: { observed: "", evidence: "", observed_at: null },
+    },
+  })),
+  actor_type: z.string().optional().default("user"),
+  actor_id: z.string().optional().default(""),
+  reason: z.string().nullable().optional().default(null),
+  created_at: z.string().optional().default(""),
+}).loose();
+
+export const ListMemoryEntriesResponseSchema = z.object({
+  entries: z.array(MemoryEntrySummarySchema).optional().catch([]).default([]),
+  total: z.number().optional().default(0),
+}).loose();
+
+export const EMPTY_LIST_MEMORY_ENTRIES_RESPONSE: ListMemoryEntriesResponse = {
+  entries: [],
+  total: 0,
+};
+
+export const MemoryEntryResponseSchema = z.object({
+  entry: MemoryEntrySchema,
+}).loose();
+
+export const EMPTY_MEMORY_ENTRY_RESPONSE: MemoryEntryResponse = {
+  entry: EMPTY_MEMORY_ENTRY,
+};
+
+export const MemoryEntryDetailResponseSchema = z.object({
+  entry: MemoryEntrySchema,
+  events: memoryArray(MemoryEntryEventSchema),
+  delivery_count: z.number().optional().default(0),
+  citation_count: z.number().optional().default(0),
+  gaps: memoryArray(MemoryGapSchema),
+}).loose();
+
+export const EMPTY_MEMORY_ENTRY_DETAIL_RESPONSE: MemoryEntryDetailResponse = {
+  entry: EMPTY_MEMORY_ENTRY,
+  events: [],
+  delivery_count: 0,
+  citation_count: 0,
+  gaps: [],
+};
+
+export const MemoryRevisionResponseSchema = z.object({
+  revision: z.number(),
+  snapshot: MemoryEntrySchema,
+}).loose();
+
+export const EMPTY_MEMORY_REVISION_RESPONSE: MemoryRevisionResponse = {
+  revision: 0,
+  snapshot: EMPTY_MEMORY_ENTRY,
+};
+
+export const MemorySearchResponseSchema = z.object({
+  results: z.array(z.object({
+    entry: MemoryEntrySummarySchema,
+    score: z.number().optional().default(0),
+    explanation: z.string().optional().default(""),
+    snippet: z.string().optional().default(""),
+  }).loose()).optional().catch([]).default([]),
+}).loose();
+
+export const EMPTY_MEMORY_SEARCH_RESPONSE: MemorySearchResponse = {
+  results: [],
+};
+
+const MemoryMoneySchema = z.object({
+  currency: z.string().optional().default("USD"),
+  ticks: z.number().nullable().optional().default(null),
+  status: z.string().optional().default("unavailable"),
+}).loose();
+
+const MemoryCreditsSchema = z.object({
+  currency: z.string().optional().default("credits"),
+  micros: z.number().optional().default(0),
+}).loose();
+
+export const MemoryCaptureSchema = z.object({
+  id: z.string(),
+  task_id: z.string().optional().default(""),
+  issue_id: z.string().nullable().optional().default(null),
+  project_id: z.string().nullable().optional().default(null),
+  agent_id: z.string().nullable().optional().default(null),
+  assignment_id: z.string().optional().default(""),
+  parent_task_id: z.string().nullable().optional().default(null),
+  attempt: z.number().optional().default(1),
+  resolution_cycle: z.number().optional().default(1),
+  outcome: z.string().nullable().optional().default(null),
+  failure_reason: z.string().nullable().optional().default(null),
+  started_at: z.string().nullable().optional().default(null),
+  finished_at: z.string().nullable().optional().default(null),
+  input_tokens: z.number().optional().default(0),
+  output_tokens: z.number().optional().default(0),
+  cache_read_tokens: z.number().optional().default(0),
+  cache_write_tokens: z.number().optional().default(0),
+  cost: MemoryMoneySchema.optional().default({
+    currency: "USD",
+    ticks: null,
+    status: "unavailable",
+  }),
+  credits: MemoryCreditsSchema.nullable().optional().default(null),
+  cost_usd_ticks: z.number().nullable().optional().default(null),
+  credits_micros: z.number().nullable().optional().default(null),
+  cost_status: z.string().optional().default("unavailable"),
+  closeout: MemoryBodyWithFallbackSchema,
+  human_edited_fields: z.array(z.string()).optional().catch([]).default([]),
+  revision: z.number().optional().default(1),
+  created_at: z.string().optional().default(""),
+  updated_at: z.string().optional().default(""),
+  gaps: memoryArray(MemoryGapSchema),
+}).loose();
+
+export const EMPTY_MEMORY_CAPTURE: MemoryCapture = {
+  id: "",
+  task_id: "",
+  issue_id: null,
+  project_id: null,
+  agent_id: null,
+  assignment_id: "",
+  parent_task_id: null,
+  attempt: 1,
+  resolution_cycle: 1,
+  outcome: null,
+  failure_reason: null,
+  started_at: null,
+  finished_at: null,
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+  cost: { currency: "USD", ticks: null, status: "unavailable" },
+  credits: null,
+  cost_usd_ticks: null,
+  credits_micros: null,
+  cost_status: "unavailable",
+  closeout: EMPTY_MEMORY_BODY,
+  human_edited_fields: [],
+  revision: 1,
+  created_at: "",
+  updated_at: "",
+  gaps: [],
+};
+
+export const MemoryCaptureResponseSchema = z.object({
+  capture: MemoryCaptureSchema,
+}).loose();
+
+const MemoryDeliverySchema = z.object({
+  entry_id: z.string(),
+  entry_revision: z.number().optional().default(1),
+  title: z.string().optional().default(""),
+  rank: z.number().optional().default(0),
+  explanation: z.string().optional().default(""),
+}).loose();
+
+const MemoryCitationSchema = z.object({
+  entry_id: z.string(),
+  entry_revision: z.number().optional().default(1),
+  note: z.string().optional().default(""),
+}).loose();
+
+export const IssueMemoryResponseSchema = z.object({
+  assignments: memoryArray(z.object({
+    assignment_id: z.string(),
+    resolution_cycle: z.number().optional().default(1),
+    attempts: memoryArray(MemoryCaptureSchema.extend({
+      deliveries: memoryArray(MemoryDeliverySchema),
+      citations: memoryArray(MemoryCitationSchema),
+    }).loose()),
+  }).loose()),
+  related_entries: memoryArray(MemoryEntrySummarySchema),
+  gaps: memoryArray(MemoryGapSchema),
+}).loose();
+
+export const EMPTY_ISSUE_MEMORY_RESPONSE: IssueMemoryResponse = {
+  assignments: [],
+  related_entries: [],
+  gaps: [],
+};
+
+const MemoryRatioSchema = z.object({
+  numerator: z.number().optional().default(0),
+  denominator: z.number().optional().default(0),
+  value: z.number().nullable().optional().default(null),
+}).loose();
+
+const MemoryBusinessImpactSchema = z.object({
+  id: z.string(),
+  entry_id: z.string().nullable().optional().default(null),
+  issue_id: z.string().nullable().optional().default(null),
+  project_id: z.string().nullable().optional().default(null),
+  metric: z.string().optional().default(""),
+  unit: z.string().optional().default(""),
+  baseline: z.number().nullable().optional().default(null),
+  observed: z.number().nullable().optional().default(null),
+  window_start: z.string().optional().default(""),
+  window_end: z.string().optional().default(""),
+  evidence: z.string().optional().default(""),
+  actor_type: z.string().optional().default("user"),
+  actor_id: z.string().optional().default(""),
+  created_at: z.string().optional().default(""),
+}).loose();
+
+export const MemoryOutcomesResponseSchema = z.object({
+  outcomes: memoryArray(MemoryBusinessImpactSchema),
+}).loose();
+
+export const EMPTY_MEMORY_OUTCOMES_RESPONSE: MemoryOutcomesResponse = {
+  outcomes: [],
+};
+
+const NormalizedMemoryMetricsSchema = z.object({
+  from: z.string().optional().default(""),
+  to: z.string().optional().default(""),
+  assignment_success: MemoryRatioSchema.optional().default({
+    numerator: 0,
+    denominator: 0,
+    value: null,
+  }),
+  pending_assignments: z.number().optional().default(0),
+  rework: MemoryRatioSchema.optional().default({
+    numerator: 0,
+    denominator: 0,
+    value: null,
+  }),
+  cost_per_accepted_assignment: z.array(z.object({
+    currency: z.string(),
+    total: z.number().nullable().optional().default(null),
+    per_accepted_assignment: z.number().nullable().optional().default(null),
+    accepted_assignments: z.number().optional().default(0),
+    incomplete: z.boolean().optional().default(false),
+  }).loose()).optional().catch([]).default([]),
+  knowledge_reuse: MemoryRatioSchema.optional().default({
+    numerator: 0,
+    denominator: 0,
+    value: null,
+  }),
+  delivery_rate: MemoryRatioSchema.optional().default({
+    numerator: 0,
+    denominator: 0,
+    value: null,
+  }),
+  business_impact: z.array(MemoryBusinessImpactSchema).optional().catch([]).default([]),
+  memory_processing_overhead: z.array(MemoryMoneySchema).optional().catch([]).default([]),
+  memory_processing_model_calls: z.number().optional().default(0),
+}).loose();
+
+export const MemoryMetricsSchema = z.preprocess((input) => {
+  if (!input || typeof input !== "object") return input;
+  const raw = input as Record<string, unknown>;
+  const success = raw.assignment_success as {
+    ratio?: unknown;
+    pending?: unknown;
+  } | undefined;
+  const reuse = raw.knowledge_reuse as {
+    citation_rate?: unknown;
+    delivery_rate?: unknown;
+  } | undefined;
+  const costs = raw.cost_per_accepted_assignment as {
+    usd?: {
+      total?: { ticks?: unknown };
+      per_accepted?: { denominator?: unknown; value?: unknown };
+      incomplete?: unknown;
+    };
+    credits?: {
+      total?: { micros?: unknown };
+      per_accepted?: { denominator?: unknown; value?: unknown };
+      incomplete?: unknown;
+    };
+  } | undefined;
+  const normalizedCosts: unknown[] = [];
+  if (costs && !Array.isArray(costs)) {
+    if (costs.usd) {
+      normalizedCosts.push({
+        currency: "USD",
+        total: typeof costs.usd.total?.ticks === "number"
+          ? costs.usd.total.ticks / 10_000_000_000
+          : null,
+        per_accepted_assignment:
+          typeof costs.usd.per_accepted?.value === "number"
+            ? costs.usd.per_accepted.value / 10_000_000_000
+            : null,
+        accepted_assignments:
+          typeof costs.usd.per_accepted?.denominator === "number"
+            ? costs.usd.per_accepted.denominator
+            : 0,
+        incomplete: costs.usd.incomplete === true,
+      });
+    }
+    if (costs.credits) {
+      normalizedCosts.push({
+        currency: "credits",
+        total: typeof costs.credits.total?.micros === "number"
+          ? costs.credits.total.micros / 1_000_000
+          : null,
+        per_accepted_assignment:
+          typeof costs.credits.per_accepted?.value === "number"
+            ? costs.credits.per_accepted.value / 1_000_000
+            : null,
+        accepted_assignments:
+          typeof costs.credits.per_accepted?.denominator === "number"
+            ? costs.credits.per_accepted.denominator
+            : 0,
+        incomplete: costs.credits.incomplete === true,
+      });
+    }
+  }
+  const overhead = raw.memory_processing_overhead as {
+    usd?: unknown;
+    model_calls?: unknown;
+  } | undefined;
+  return {
+    ...raw,
+    assignment_success: success?.ratio ?? raw.assignment_success,
+    pending_assignments: success?.pending ?? raw.pending_assignments,
+    cost_per_accepted_assignment:
+      Array.isArray(raw.cost_per_accepted_assignment)
+        ? raw.cost_per_accepted_assignment
+        : normalizedCosts,
+    knowledge_reuse: reuse?.citation_rate ?? raw.knowledge_reuse,
+    delivery_rate: reuse?.delivery_rate ?? raw.delivery_rate,
+    memory_processing_overhead: Array.isArray(raw.memory_processing_overhead)
+      ? raw.memory_processing_overhead
+      : overhead?.usd
+        ? [overhead.usd]
+        : [],
+    memory_processing_model_calls:
+      typeof overhead?.model_calls === "number"
+        ? overhead.model_calls
+        : raw.memory_processing_model_calls,
+  };
+}, NormalizedMemoryMetricsSchema);
+
+export const EMPTY_MEMORY_METRICS: MemoryMetrics = {
+  from: "",
+  to: "",
+  assignment_success: { numerator: 0, denominator: 0, value: null },
+  pending_assignments: 0,
+  rework: { numerator: 0, denominator: 0, value: null },
+  cost_per_accepted_assignment: [],
+  knowledge_reuse: { numerator: 0, denominator: 0, value: null },
+  delivery_rate: { numerator: 0, denominator: 0, value: null },
+  business_impact: [],
+  memory_processing_overhead: [],
+  memory_processing_model_calls: 0,
+};
+
+export const MemoryBusinessImpactSchemaExport = MemoryBusinessImpactSchema;
+
+export const MemoryBusinessImpactResponseSchema = z.object({
+  outcome: MemoryBusinessImpactSchema,
+}).loose();
+
+export const EMPTY_MEMORY_BUSINESS_IMPACT: MemoryBusinessImpact = {
+  id: "",
+  entry_id: null,
+  issue_id: null,
+  project_id: null,
+  metric: "",
+  unit: "",
+  baseline: null,
+  observed: null,
+  window_start: "",
+  window_end: "",
+  evidence: "",
+  actor_type: "user",
+  actor_id: "",
+  created_at: "",
+};
+
+export const MemorySettingsResponseSchema = z.object({
+  settings: z.object({
+    capture_enabled: z.boolean().optional().default(false),
+    capture_enabled_at: z.string().nullable().optional().default(null),
+    retrieval_enabled: z.boolean().optional().default(false),
+    retrieval_max_results: z.number().optional().default(3),
+    retrieval_max_tokens: z.number().optional().default(1200),
+    retrieval_timeout_ms: z.number().optional().default(800),
+    retention_days: z.number().nullable().optional().default(null),
+    review_roles: z.array(z.string()).optional().catch(["owner", "admin"]).default(["owner", "admin"]),
+  }).loose().optional().default({
+    capture_enabled: false,
+    capture_enabled_at: null,
+    retrieval_enabled: false,
+    retrieval_max_results: 3,
+    retrieval_max_tokens: 1200,
+    retrieval_timeout_ms: 800,
+    retention_days: null,
+    review_roles: ["owner", "admin"],
+  }),
+  health: z.object({
+    last_sweep_at: z.string().nullable().optional().default(null),
+    last_error: z.string().nullable().optional().default(null),
+    pending_failures: z.number().optional().default(0),
+    gave_up: z.number().optional().default(0),
+  }).loose().optional().default({
+    last_sweep_at: null,
+    last_error: null,
+    pending_failures: 0,
+    gave_up: 0,
+  }),
+}).loose();
+
+export const EMPTY_MEMORY_SETTINGS_RESPONSE: MemorySettingsResponse = {
+  settings: {
+    capture_enabled: false,
+    capture_enabled_at: null,
+    retrieval_enabled: false,
+    retrieval_max_results: 3,
+    retrieval_max_tokens: 1200,
+    retrieval_timeout_ms: 800,
+    retention_days: null,
+    review_roles: ["owner", "admin"],
+  },
+  health: {
+    last_sweep_at: null,
+    last_error: null,
+    pending_failures: 0,
+    gave_up: 0,
+  },
+};
+
+export const MemoryReconcileResponseSchema = z.object({
+  queued: z.boolean().optional().default(true),
+}).loose();
+
+export const MemoryImportPreviewResponseSchema = z.object({
+  tasks: z.number().optional().default(0),
+  issues: z.number().optional().default(0),
+  already_captured: z.number().optional().default(0),
+}).loose();
+
+export const EMPTY_MEMORY_IMPORT_PREVIEW: MemoryImportPreviewResponse = {
+  tasks: 0,
+  issues: 0,
+  already_captured: 0,
+};
+
+export const MemoryImportResponseSchema = z.object({
+  imported: z.number().optional().default(0),
+  skipped: z.number().optional().default(0),
+  checkpoint: z.string().optional().default(""),
+}).loose();
+
+export const EMPTY_MEMORY_IMPORT_RESPONSE: MemoryImportResponse = {
+  imported: 0,
+  skipped: 0,
+  checkpoint: "",
 };
 
 // Saved issue views (MUL-4796). `query`/`display` are opaque definition

@@ -143,6 +143,7 @@ import { useWakeupText } from "./wakeup-presentation";
 import { QuickActionsSection } from "./quick-actions-section";
 import { PluginPanelSection } from "../../plugins";
 import { PullRequestsSection } from "./pull-requests-section";
+import { IssueMemorySection } from "./issue-memory-section";
 import { IssueEnvironmentsSection } from "./issue-environments-section";
 import { useGitHubSettings } from "@multica/core/github";
 import { useFeatureEnabled } from "@multica/core/config";
@@ -3597,6 +3598,7 @@ export function IssueDetail({ issueId, onDelete, inbox, defaultSidebarOpen = tru
     ),
     // Blockers, the issues this one blocks, and duplicates (MUL-10050).
     relations: <IssueRelationsSection issue={issue} siblings={parentChildIssues} onUpdate={handleUpdateField} />,
+    memory: <IssueMemorySection issueId={id} issueTitle={issue.title} />,
     // Pull requests — unavailable when the workspace disables the PR sidebar
     // (or the GitHub master switch is off). Backend data is kept either
     // way so re-enabling restores the section instantly.

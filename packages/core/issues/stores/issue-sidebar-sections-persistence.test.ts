@@ -39,8 +39,9 @@ describe("issue sidebar persisted preferences", () => {
     await useIssueSidebarSectionsStore.persist.rehydrate();
     const state = useIssueSidebarSectionsStore.getState();
     const order = [...selectIssueSidebarOrder(state)];
-    expect(order.filter((id) => id !== "relations")).toEqual(savedOrder.filter((id) => !RETIRED.has(id)));
+    expect(order.filter((id) => id !== "relations" && id !== "memory")).toEqual(savedOrder.filter((id) => !RETIRED.has(id)));
     expect(order.indexOf("relations")).toBe(order.indexOf("parent") + 1);
+    expect(order.indexOf("memory")).toBe(order.indexOf("relations") + 1);
     expect(state.hidden).toEqual(["parent", "apps"]);
     await reloadPreferences();
     expect(selectIssueSidebarOrder(useIssueSidebarSectionsStore.getState())).toEqual(order);

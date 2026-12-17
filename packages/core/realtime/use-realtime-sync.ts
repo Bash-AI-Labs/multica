@@ -32,6 +32,7 @@ import { pinKeys } from "../pins/queries";
 import { autopilotKeys } from "../autopilots/queries";
 import { runtimeKeys } from "../runtimes/queries";
 import { labelKeys } from "../labels/queries";
+import { memoryKeys } from "../memory/queries";
 import { propertyKeys } from "../properties/queries";
 import { issueStatusKeys } from "../issue-statuses/queries";
 import { issueWorkflowKeys } from "../issue-workflows/queries";
@@ -751,6 +752,7 @@ function invalidateWorkspaceScopedQueries(qc: QueryClient): void {
     qc.invalidateQueries({ queryKey: agentRunCountsKeys.all(wsId) });
     qc.invalidateQueries({ queryKey: chatKeys.all(wsId) });
     qc.invalidateQueries({ queryKey: labelKeys.all(wsId) });
+    qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
     qc.invalidateQueries({ queryKey: propertyKeys.all(wsId) });
     // A catalog edit missed while disconnected would otherwise sit behind the
     // 5-minute staleTime — long enough to offer a status the server already
@@ -971,7 +973,14 @@ export function useRealtimeSync(
       },
       member: () => {
         const wsId = getCurrentWsId();
-        if (wsId) qc.invalidateQueries({ queryKey: workspaceKeys.members(wsId) });
+        if (wsId) {
+          qc.invalidateQueries({ queryKey: workspaceKeys.members(wsId) });
+          qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
+        }
+      },
+      memory: () => {
+        const wsId = getCurrentWsId();
+        if (wsId) qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
       },
       // workspace:updated is handled by the specific handler below
       // (compares prefixes to decide whether to also invalidate issues).
@@ -1010,6 +1019,7 @@ export function useRealtimeSync(
           qc.invalidateQueries({ queryKey: issueKeys.tableAll(wsId) });
           // Deleting a project deletes the saved views scoped to it.
           qc.invalidateQueries({ queryKey: issueViewKeys.all(wsId) });
+          qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
         }
       },
       squad: () => {
@@ -1531,6 +1541,9 @@ export function useRealtimeSync(
         if (issue.status) {
           onInboxIssueStatusChanged(qc, wsId, issue.id, issue.status);
         }
+        if (payload.project_changed) {
+          qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
+        }
       }
     });
 
@@ -1555,6 +1568,7 @@ export function useRealtimeSync(
         onIssueDeleted(qc, wsId, issue_id);
         refreshIssueQueries(qc, wsId);
         void onInboxIssueDeleted(qc, wsId, issue_id);
+        qc.invalidateQueries({ queryKey: memoryKeys.all(wsId) });
       }
     });
 
@@ -2496,7 +2510,8 @@ export function useRealtimeSync(
     if (wsInstanceRef.current === client) return;
     wsInstanceRef.current = client;
 
-    logger.info("new WSClient instance detected, invalidating workspace queries");
+    logger.info("new WSClient instance detected, clearing memory and invalidating workspace queries");
+    qc.removeQueries({ queryKey: ["memory"] });
     invalidateWorkspaceScopedQueries(qc);
   }, [client, qc]);
 }

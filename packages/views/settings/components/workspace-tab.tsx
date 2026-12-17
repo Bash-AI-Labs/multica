@@ -60,6 +60,7 @@ import {
 } from "./settings-layout";
 import { useAutoSave } from "./use-auto-save";
 import { useEditedValue } from "./use-edited-value";
+import { MemorySettingsCard } from "./memory-settings-card";
 
 interface WorkspaceDetailsDraft {
   name: string;
@@ -489,6 +490,8 @@ export function WorkspaceTab() {
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
+
+      <MemorySettingsCard wsId={workspace.id} canManage={canManageWorkspace} />
 
       {membersFetched && isOwner ? <PrivateProjectsSection /> : null}
 

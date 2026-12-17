@@ -339,6 +339,32 @@ import type {
   CreateCommentSubIssueRequest,
 } from "../types";
 import type {
+  CreateMemoryEntryRequest,
+  CreateMemoryOutcomeRequest,
+  IssueMemoryResponse,
+  ListMemoryEntriesParams,
+  ListMemoryEntriesResponse,
+  MemoryBusinessImpact,
+  MemoryCapture,
+  MemoryEntryDetailResponse,
+  MemoryEntryResponse,
+  MemoryImportPreviewResponse,
+  MemoryImportRequest,
+  MemoryImportResponse,
+  MemoryMetrics,
+  MemoryMetricsParams,
+  MemoryOutcomesResponse,
+  MemoryReconcileResponse,
+  MemoryRevisionResponse,
+  MemorySearchResponse,
+  MemorySettingsResponse,
+  ReviewMemoryEntryRequest,
+  ReviseMemoryEntryRequest,
+  UpdateMemoryCaptureRequest,
+  UpdateMemoryEntryRequest,
+  UpdateMemorySettingsRequest,
+} from "../memory/types";
+import type {
   Integration,
   CreateIntegrationRequest,
   UpdateIntegrationRequest,
@@ -679,6 +705,35 @@ import {
   type IssueView,
   type IssueViewPreference,
   type CreateIssueViewRequest,
+} from "./schemas";
+import {
+  EMPTY_ISSUE_MEMORY_RESPONSE,
+  EMPTY_LIST_MEMORY_ENTRIES_RESPONSE,
+  EMPTY_MEMORY_BUSINESS_IMPACT,
+  EMPTY_MEMORY_CAPTURE,
+  EMPTY_MEMORY_ENTRY_DETAIL_RESPONSE,
+  EMPTY_MEMORY_ENTRY_RESPONSE,
+  EMPTY_MEMORY_IMPORT_PREVIEW,
+  EMPTY_MEMORY_IMPORT_RESPONSE,
+  EMPTY_MEMORY_METRICS,
+  EMPTY_MEMORY_OUTCOMES_RESPONSE,
+  EMPTY_MEMORY_REVISION_RESPONSE,
+  EMPTY_MEMORY_SEARCH_RESPONSE,
+  EMPTY_MEMORY_SETTINGS_RESPONSE,
+  IssueMemoryResponseSchema,
+  ListMemoryEntriesResponseSchema,
+  MemoryBusinessImpactResponseSchema,
+  MemoryCaptureResponseSchema,
+  MemoryEntryDetailResponseSchema,
+  MemoryEntryResponseSchema,
+  MemoryImportPreviewResponseSchema,
+  MemoryImportResponseSchema,
+  MemoryMetricsSchema,
+  MemoryOutcomesResponseSchema,
+  MemoryReconcileResponseSchema,
+  MemoryRevisionResponseSchema,
+  MemorySearchResponseSchema,
+  MemorySettingsResponseSchema,
 } from "./schemas";
 
 /** Identifies the calling client to the server.
@@ -5390,6 +5445,226 @@ export class ApiClient {
   ): Promise<void> {
     await this.fetch(`/api/projects/${projectId}/resources/${resourceId}`, {
       method: "DELETE",
+    });
+  }
+
+  // Organizational memory
+  async listMemoryEntries(params: ListMemoryEntriesParams = {}): Promise<ListMemoryEntriesResponse> {
+    const search = new URLSearchParams();
+    if (params.status) search.set("status", params.status);
+    if (params.kind) search.set("kind", params.kind);
+    if (params.project_id) search.set("project_id", params.project_id);
+    if (params.q) search.set("q", params.q);
+    if (params.queue) search.set("queue", params.queue);
+    if (params.limit !== undefined) search.set("limit", String(params.limit));
+    if (params.offset !== undefined) search.set("offset", String(params.offset));
+    const query = search.toString();
+    const raw = await this.fetch<unknown>(`/api/memory/entries${query ? `?${query}` : ""}`);
+    return parseWithFallback(
+      raw,
+      ListMemoryEntriesResponseSchema,
+      EMPTY_LIST_MEMORY_ENTRIES_RESPONSE,
+      { endpoint: "GET /api/memory/entries" },
+    );
+  }
+
+  async getMemoryEntry(id: string): Promise<MemoryEntryDetailResponse> {
+    const raw = await this.fetch<unknown>(`/api/memory/entries/${encodeURIComponent(id)}`);
+    return parseWithFallback(
+      raw,
+      MemoryEntryDetailResponseSchema,
+      EMPTY_MEMORY_ENTRY_DETAIL_RESPONSE,
+      { endpoint: "GET /api/memory/entries/{id}" },
+    );
+  }
+
+  async getMemoryRevision(id: string, revision: number): Promise<MemoryRevisionResponse> {
+    const raw = await this.fetch<unknown>(
+      `/api/memory/entries/${encodeURIComponent(id)}/revisions/${revision}`,
+    );
+    return parseWithFallback(
+      raw,
+      MemoryRevisionResponseSchema,
+      EMPTY_MEMORY_REVISION_RESPONSE,
+      { endpoint: "GET /api/memory/entries/{id}/revisions/{revision}" },
+    );
+  }
+
+  async createMemoryEntry(data: CreateMemoryEntryRequest): Promise<MemoryEntryResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/entries", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, MemoryEntryResponseSchema, EMPTY_MEMORY_ENTRY_RESPONSE, {
+      endpoint: "POST /api/memory/entries",
+    });
+  }
+
+  async updateMemoryEntry(id: string, data: UpdateMemoryEntryRequest): Promise<MemoryEntryResponse> {
+    const raw = await this.fetch<unknown>(`/api/memory/entries/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, MemoryEntryResponseSchema, EMPTY_MEMORY_ENTRY_RESPONSE, {
+      endpoint: "PATCH /api/memory/entries/{id}",
+    });
+  }
+
+  async reviewMemoryEntry(
+    id: string,
+    action: "approve" | "reject" | "retire",
+    data: ReviewMemoryEntryRequest,
+  ): Promise<MemoryEntryResponse> {
+    const raw = await this.fetch<unknown>(
+      `/api/memory/entries/${encodeURIComponent(id)}/${action}`,
+      { method: "POST", body: JSON.stringify(data) },
+    );
+    return parseWithFallback(raw, MemoryEntryResponseSchema, EMPTY_MEMORY_ENTRY_RESPONSE, {
+      endpoint: `POST /api/memory/entries/{id}/${action}`,
+    });
+  }
+
+  async reviseMemoryEntry(id: string, data: ReviseMemoryEntryRequest): Promise<MemoryEntryResponse> {
+    const raw = await this.fetch<unknown>(
+      `/api/memory/entries/${encodeURIComponent(id)}/revise`,
+      { method: "POST", body: JSON.stringify(data) },
+    );
+    return parseWithFallback(raw, MemoryEntryResponseSchema, EMPTY_MEMORY_ENTRY_RESPONSE, {
+      endpoint: "POST /api/memory/entries/{id}/revise",
+    });
+  }
+
+  async searchMemory(params: {
+    q: string;
+    issue_id?: string;
+    project_id?: string;
+    limit?: number;
+  }): Promise<MemorySearchResponse> {
+    const search = new URLSearchParams({ q: params.q });
+    if (params.issue_id) search.set("issue_id", params.issue_id);
+    if (params.project_id) search.set("project_id", params.project_id);
+    if (params.limit !== undefined) search.set("limit", String(params.limit));
+    const raw = await this.fetch<unknown>(`/api/memory/search?${search}`);
+    return parseWithFallback(raw, MemorySearchResponseSchema, EMPTY_MEMORY_SEARCH_RESPONSE, {
+      endpoint: "GET /api/memory/search",
+    });
+  }
+
+  async getIssueMemory(issueId: string): Promise<IssueMemoryResponse> {
+    const raw = await this.fetch<unknown>(`/api/issues/${encodeURIComponent(issueId)}/memory`);
+    return parseWithFallback(raw, IssueMemoryResponseSchema, EMPTY_ISSUE_MEMORY_RESPONSE, {
+      endpoint: "GET /api/issues/{id}/memory",
+    });
+  }
+
+  async getMemoryCapture(id: string): Promise<MemoryCapture> {
+    const raw = await this.fetch<unknown>(`/api/memory/captures/${encodeURIComponent(id)}`);
+    return parseWithFallback(
+      raw,
+      MemoryCaptureResponseSchema,
+      { capture: EMPTY_MEMORY_CAPTURE },
+      { endpoint: "GET /api/memory/captures/{id}" },
+    ).capture;
+  }
+
+  async updateMemoryCapture(
+    id: string,
+    data: UpdateMemoryCaptureRequest,
+  ): Promise<MemoryCapture> {
+    const raw = await this.fetch<unknown>(`/api/memory/captures/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(
+      raw,
+      MemoryCaptureResponseSchema,
+      { capture: EMPTY_MEMORY_CAPTURE },
+      { endpoint: "PATCH /api/memory/captures/{id}" },
+    ).capture;
+  }
+
+  async getMemoryMetrics(params: MemoryMetricsParams): Promise<MemoryMetrics> {
+    const search = new URLSearchParams({ from: params.from, to: params.to });
+    if (params.project_id) search.set("project_id", params.project_id);
+    const raw = await this.fetch<unknown>(`/api/memory/metrics?${search}`);
+    return parseWithFallback(raw, MemoryMetricsSchema, EMPTY_MEMORY_METRICS, {
+      endpoint: "GET /api/memory/metrics",
+    });
+  }
+
+  async createMemoryOutcome(data: CreateMemoryOutcomeRequest): Promise<MemoryBusinessImpact> {
+    const raw = await this.fetch<unknown>("/api/memory/outcomes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(
+      raw,
+      MemoryBusinessImpactResponseSchema,
+      { outcome: EMPTY_MEMORY_BUSINESS_IMPACT },
+      { endpoint: "POST /api/memory/outcomes" },
+    ).outcome;
+  }
+
+  async listMemoryOutcomes(): Promise<MemoryOutcomesResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/outcomes");
+    return parseWithFallback(
+      raw,
+      MemoryOutcomesResponseSchema,
+      EMPTY_MEMORY_OUTCOMES_RESPONSE,
+      { endpoint: "GET /api/memory/outcomes" },
+    );
+  }
+
+  async getMemorySettings(): Promise<MemorySettingsResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/settings");
+    return parseWithFallback(
+      raw,
+      MemorySettingsResponseSchema,
+      EMPTY_MEMORY_SETTINGS_RESPONSE,
+      { endpoint: "GET /api/memory/settings" },
+    );
+  }
+
+  async updateMemorySettings(data: UpdateMemorySettingsRequest): Promise<MemorySettingsResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/settings", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(
+      raw,
+      MemorySettingsResponseSchema,
+      EMPTY_MEMORY_SETTINGS_RESPONSE,
+      { endpoint: "PATCH /api/memory/settings" },
+    );
+  }
+
+  async reconcileMemory(): Promise<MemoryReconcileResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/reconcile", { method: "POST" });
+    return parseWithFallback(raw, MemoryReconcileResponseSchema, { queued: true }, {
+      endpoint: "POST /api/memory/reconcile",
+    });
+  }
+
+  async previewMemoryImport(data: MemoryImportRequest): Promise<MemoryImportPreviewResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/import/preview", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(
+      raw,
+      MemoryImportPreviewResponseSchema,
+      EMPTY_MEMORY_IMPORT_PREVIEW,
+      { endpoint: "POST /api/memory/import/preview" },
+    );
+  }
+
+  async runMemoryImport(data: MemoryImportRequest): Promise<MemoryImportResponse> {
+    const raw = await this.fetch<unknown>("/api/memory/import", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, MemoryImportResponseSchema, EMPTY_MEMORY_IMPORT_RESPONSE, {
+      endpoint: "POST /api/memory/import",
     });
   }
 

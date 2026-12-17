@@ -1,0 +1,185 @@
+{
+  "title": "Memory",
+  "tabs": {
+    "review": "Review queue",
+    "knowledge": "Knowledge",
+    "metrics": "Metrics"
+  },
+  "filters": {
+    "search": "Search organizational memory",
+    "kind": "Kind",
+    "status": "Status",
+    "project": "Project",
+    "all_kinds": "All kinds",
+    "all_statuses": "All statuses",
+    "all_projects": "All projects"
+  },
+  "kinds": {
+    "decision": "Decision",
+    "research": "Research",
+    "procedure": "Procedure",
+    "lesson": "Lesson",
+    "architecture": "Architecture"
+  },
+  "statuses": {
+    "draft": "Draft",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "superseded": "Superseded",
+    "retired": "Retired"
+  },
+  "list": {
+    "label": "Memory entries",
+    "untitled": "Untitled entry",
+    "no_summary": "No summary",
+    "revision": "Revision {{revision}}",
+    "access_review": "Access review"
+  },
+  "states": {
+    "list_error": "Memory could not be loaded",
+    "detail_error": "This memory entry could not be loaded",
+    "metrics_error": "Memory metrics could not be loaded",
+    "empty_title": "No memory entries yet",
+    "empty_description": "Captured work and reviewed knowledge will appear here."
+  },
+  "actions": {
+    "retry": "Try again",
+    "edit": "Edit",
+    "revise": "Create revision",
+    "save": "Save",
+    "cancel": "Cancel",
+    "approve": "Approve",
+    "reject": "Reject",
+    "retire": "Retire",
+    "reconcile": "Reconcile now",
+    "preview": "Preview import",
+    "run_import": "Run import",
+    "propose_lesson": "Propose lesson",
+    "edit_closeout": "Edit closeout"
+  },
+  "detail": {
+    "problem": "Problem",
+    "decision": "Decision",
+    "implementation": "Implementation",
+    "failure": "Failure and correction",
+    "procedure": "Procedure",
+    "outcome": "Outcome",
+    "sources": "Sources",
+    "not_recorded": "Not recorded",
+    "gaps_title": "Knowledge gaps",
+    "access_review_title": "Access review required",
+    "access_review_description": "A source changed or became inaccessible. Review every source before approving this entry again."
+  },
+  "edit": {
+    "title": "Title",
+    "summary": "Summary",
+    "goal": "Goal",
+    "constraints": "Constraints",
+    "choice": "Choice",
+    "rationale": "Rationale",
+    "rejected_alternatives": "Rejected alternatives",
+    "implementation": "Implementation summary",
+    "failure": "Failure symptom",
+    "symptom": "Symptom",
+    "cause": "Cause",
+    "remedy": "Remedy",
+    "risks": "Remaining risks",
+    "steps": "Steps, one per line",
+    "applicability": "Applicability",
+    "evaluation": "Evaluation criteria",
+    "test_results": "Test results",
+    "observed": "Observed outcome",
+    "evidence": "Outcome evidence"
+  },
+  "readonly": {
+    "title": "Read-only access",
+    "description": "You can inspect this workspace's memory, but your role cannot change it."
+  },
+  "review": {
+    "title": "Review decision",
+    "reason_placeholder": "Reason for this decision"
+  },
+  "conflict": {
+    "title": "This entry changed",
+    "description": "The current revision is {{revision}}. Reload the entry and reapply your changes."
+  },
+  "revisions": {
+    "title": "Compare revisions",
+    "from": "From",
+    "to": "To",
+    "field": "Field",
+    "revision": "Revision {{revision}}",
+    "no_changes": "These revisions have no field differences."
+  },
+  "history": {
+    "title": "Event history",
+    "empty": "No revision events are available."
+  },
+  "metrics": {
+    "from": "Cohort start",
+    "to": "Cohort end",
+    "assignment_success": "Assignment success",
+    "rework": "Rework within 14 days",
+    "knowledge_reuse": "Knowledge reuse",
+    "delivery_rate": "Delivery rate",
+    "ratio": "{{numerator}} of {{denominator}}",
+    "pending": "{{count}} pending",
+    "invalid_range": "Cohort end must be after cohort start.",
+    "unavailable": "Unavailable",
+    "cost_title": "Cost per accepted assignment",
+    "incomplete_spend": "Incomplete spend",
+    "total": "Total: {{total}}",
+    "business_impact": "Business impact",
+    "no_impact": "No measured business impact has been recorded.",
+    "metric_placeholder": "Metric",
+    "unit_placeholder": "Unit",
+    "baseline_placeholder": "Baseline",
+    "observed_placeholder": "Observed",
+    "evidence_placeholder": "Evidence and measurement notes",
+    "add_outcome": "Add outcome",
+    "overhead_title": "Memory processing overhead",
+    "overhead_description": "model calls; this version has zero model-processing cost."
+  },
+  "issue": {
+    "section_title": "Memory",
+    "assignments": "Assignments",
+    "assignment_label": "Assignment {{number}} · cycle {{cycle}}",
+    "attempt": "Attempt {{attempt}}",
+    "outcome": "Outcome: {{outcome}}",
+    "cost": "Cost",
+    "cost_unavailable": "Cost unavailable",
+    "delivered": "Delivered knowledge",
+    "delivered_rank": "{{title}} · #{{rank}}",
+    "cited": "Cited",
+    "not_cited": "Not cited",
+    "empty": "No memory has been captured for this issue.",
+    "closeout_title": "Closeout",
+    "save_closeout": "Save closeout"
+  },
+  "settings": {
+    "section_title": "Organizational memory",
+    "section_description": "Capture completed runs and retrieve approved knowledge for future assignments.",
+    "capture": "Capture completed runs",
+    "capture_description": "Creates factual captures for runs completed after capture is enabled.",
+    "retrieval": "Retrieve approved knowledge",
+    "retrieval_description": "Adds relevant, access-checked knowledge to new agent assignments.",
+    "max_results": "Maximum results",
+    "max_tokens": "Maximum tokens",
+    "retention_days": "Retention days",
+    "retention_forever": "Keep indefinitely",
+    "health": "Capture health",
+    "last_sweep": "Last sweep: {{value}}",
+    "never": "Never",
+    "pending_failures": "{{count}} pending failures",
+    "gave_up": "{{count}} stopped retries",
+    "healthy": "Healthy",
+    "import_title": "Historical import",
+    "import_description": "Preview a bounded date range before importing historical runs.",
+    "from": "From",
+    "to": "To",
+    "preview_tasks": "{{count}} runs",
+    "preview_issues": "{{count}} issues",
+    "preview_existing": "{{count}} already captured",
+    "import_result": "Imported {{imported}}; skipped {{skipped}}."
+  }
+}

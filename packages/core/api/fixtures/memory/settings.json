@@ -1,0 +1,1 @@
+{"health":{"gave_up":0,"last_error":null,"last_sweep_at":"2026-12-17T01:18:04.356981Z","pending_failures":0},"settings":{"capture_enabled":true,"capture_enabled_at":"2026-12-17T01:14:35.401351Z","retrieval_enabled":true,"retrieval_max_results":3,"retrieval_max_tokens":1200,"retrieval_timeout_ms":800,"retention_days":null,"review_roles":["owner","admin"]}}

@@ -49,6 +49,7 @@ export function letSidebarSettingsDragKeysThrough(event: KeyboardEvent & { preve
 
 export function useIssueSidebarSectionLabels(): Record<IssueSidebarSection, string> {
   const { t } = useT("issues");
+  const { t: tMemory } = useT("memory");
   return {
     properties: t(($) => $.detail.section_properties),
     quick_actions: t(($) => $.detail.section_quick_actions),
@@ -56,6 +57,7 @@ export function useIssueSidebarSectionLabels(): Record<IssueSidebarSection, stri
     plugins: t(($) => $.plugins.panels),
     parent: t(($) => $.detail.section_parent_issue),
     relations: t(($) => $.relations.title),
+    memory: tMemory(($) => $.issue.section_title),
     pull_requests: t(($) => $.detail.section_pull_requests),
     environments: t(($) => $.environments.section_title),
     deliverables: t(($) => $.deliverables.section_title),

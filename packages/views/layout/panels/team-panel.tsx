@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BarChart3, BookOpenText, Bot, MessageSquare, Monitor, Plug, Plus, User, UserPlus, Users } from "@multica/ui/icons";
+import { ArrowUpRight, BarChart3, BookOpenText, Bot, Brain, MessageSquare, Monitor, Plug, Plus, User, UserPlus, Users } from "@multica/ui/icons";
 import { DropdownMenuItem } from "@multica/ui/components/ui/dropdown-menu";
 import { cn } from "@multica/ui/lib/utils";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
@@ -624,6 +624,12 @@ export function TeamPanel() {
               icon={<BarChart3 />}
               label={t(($) => $.nav.usage)}
               active={isPathWithin(pathname, p.usage())}
+            />
+            <PanelLink
+              href={p.memory()}
+              icon={<Brain />}
+              label={t(($) => $.nav.memory)}
+              active={isPathWithin(pathname, p.memory())}
             />
           </PanelList>
         </PanelSection>
