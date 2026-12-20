@@ -1722,9 +1722,11 @@ func createIsolatedCheckout(barePath, repoURL, checkoutPath, branchName, baseRef
 	return createIsolatedCheckoutContext(context.Background(), barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, nil)
 }
 
+type localCacheCloneKey struct{}
+
 func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string, sparsePaths []string) (_ string, retErr error) {
 	if out, err := runGitCombinedOutputContext(
-		ctx,
+		context.WithValue(ctx, localCacheCloneKey{}, true),
 		localCloneArgs(runtime.GOOS, barePath, checkoutPath)...,
 	); err != nil {
 		// Do not remove checkoutPath here. A different repository with the
@@ -1790,7 +1792,7 @@ func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, check
 	// timestamped name instead of being overwritten.
 	if carryBranch != "" {
 		ref := "refs/heads/" + carryBranch
-		if out, err := runGitCombinedOutputContext(ctx, "-C", checkoutPath, "fetch", "--no-tags", barePath, ref+":"+ref); err != nil {
+		if out, err := runGitCombinedOutputContext(context.WithValue(ctx, localCacheCloneKey{}, true), "-C", checkoutPath, "fetch", "--no-tags", barePath, ref+":"+ref); err != nil {
 			return "", fmt.Errorf("carry branch %s: %s: %w", carryBranch, strings.TrimSpace(string(out)), err)
 		}
 	}
@@ -1895,6 +1897,7 @@ func setIsolatedCheckoutOriginContext(ctx context.Context, path, repoURL string)
 }
 
 func syncIsolatedCheckoutRefsContext(ctx context.Context, barePath, checkoutPath, baseRef string) error {
+	ctx = context.WithValue(ctx, localCacheCloneKey{}, true)
 	refspecs := []string{
 		"+refs/remotes/origin/*:refs/remotes/origin/*",
 		"+refs/tags/*:refs/tags/*",

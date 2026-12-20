@@ -92,7 +92,7 @@ CI やスクリプトなどブラウザ認可が使えない環境では、**設
 
 ### 18 個の厳選ツール
 
-読み取りツール（`mcp:read`）：`list_workspaces`、`search`、`get_project_context`、`list_issues`、`get_issue`、`list_docs`、`get_doc`、`search_memory`、`get_memory_entry`、`list_agents_and_squads`。
+読み取りツール（`mcp:read`）：`list_workspaces`、`search`、`get_project_context`、`list_issues`、`get_issue`、`list_docs`、`get_doc`、`search_memory`、`get_memory_entry`、`list_agents_and_squads`、`list_members`。
 
 `list_members` は名前またはメールアドレス（`query`）で表示可能なメンバーを検索し、`current_user_id` も返します。タスクの作成・更新時はメンバーの `user_id` を `assignee_id` とし、`assignee_type: member` を指定します。タスクの絞り込みにも同じ `user_id` を使います。メンバーシップ行の ID は担当者 ID ではありません。
 

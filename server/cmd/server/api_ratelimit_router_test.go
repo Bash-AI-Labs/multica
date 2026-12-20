@@ -30,7 +30,7 @@ func TestAPIRateLimitCoversRESTRoutes(t *testing.T) {
 		for i, mw := range mws {
 			name := middlewareName(mw)
 			switch {
-			case strings.HasSuffix(name, "/middleware.Auth.1"), strings.HasSuffix(name, "/middleware.Auth.func1"):
+			case strings.Contains(name, ".Auth."):
 				authAt = i
 			case strings.HasSuffix(name, "(*APIRateLimiter).Middleware-fm"):
 				limitAt = i

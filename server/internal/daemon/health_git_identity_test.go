@@ -102,6 +102,7 @@ func TestManagedBotCheckout_GitCredentialInPooledSession(t *testing.T) {
 		}
 	}
 	source := t.TempDir()
+	t.Cleanup(repocache.TrustLocalRepositoryForTesting(source))
 	runGit("init", "-q", source)
 	runGit("-C", source, "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "init")
 	cache := repocache.New(t.TempDir(), discardLogger())

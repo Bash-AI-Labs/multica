@@ -119,6 +119,9 @@ func gitEnvForContext(ctx context.Context) []string {
 	if noLazyFetchFromContext(ctx) {
 		env = append(env, "GIT_NO_LAZY_FETCH=1")
 	}
+	if local, _ := ctx.Value(localCacheCloneKey{}).(bool); local {
+		env = append(env, "GIT_ALLOW_PROTOCOL=file")
+	}
 	return env
 }
 

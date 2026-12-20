@@ -379,6 +379,7 @@ func TestPartialCloneIsolatedCheckoutUncachedCommitFetchesCleanly(t *testing.T) 
 	initialSHA := gitHead(t, dir)
 
 	sourceRepo := "file://" + dir
+	t.Cleanup(TrustLocalRepositoryForTesting(sourceRepo))
 	cache := New(t.TempDir(), testLogger())
 	cache.SetPartialClone(true)
 	if err := cache.Sync("ws-1", []RepoInfo{{URL: sourceRepo}}); err != nil {

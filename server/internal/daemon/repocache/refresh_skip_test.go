@@ -338,6 +338,7 @@ func TestRefreshForCheckoutFallsBackWhenGitRejectsNoLazyFetch(t *testing.T) {
 func TestCreateWorktreeSHA256Abbreviated40HexRefreshes(t *testing.T) {
 	t.Parallel()
 	sourceRepo := t.TempDir()
+	t.Cleanup(TrustLocalRepositoryForTesting(sourceRepo))
 	if out, err := runGitCombinedOutput("init", "--object-format=sha256", "-b", "main", sourceRepo); err != nil {
 		t.Skipf("git does not support --object-format=sha256: %s: %v", out, err)
 	}
