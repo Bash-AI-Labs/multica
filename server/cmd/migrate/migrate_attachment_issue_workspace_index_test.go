@@ -161,7 +161,7 @@ func TestAttachmentIssueWorkspaceIndexMigrationsAndPlans(t *testing.T) {
 		}
 	}
 
-	versions := []string{"868_attachment_issue_workspace_idx", "869_drop_attachment_issue_index"}
+	versions := []string{"873_attachment_issue_workspace_idx", "874_drop_attachment_issue_index"}
 	const newIndex, oldIndex = "idx_attachment_issue_workspace", "idx_attachment_issue"
 	options := runOptions{
 		Direction:             "up",

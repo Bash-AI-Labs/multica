@@ -98,10 +98,10 @@ func TestUnusedIndexRetirement(t *testing.T) {
 	}
 
 	versions := []string{
-		"897_drop_task_usage_hourly_workspace_agent_time_index",
-		"898_drop_issue_first_executed_at_index",
-		"899_drop_autopilot_run_status_index",
-		"900_drop_sys_cron_exec_failed_recent_index",
+		"902_drop_task_usage_hourly_workspace_agent_time_index",
+		"903_drop_issue_first_executed_at_index",
+		"904_drop_autopilot_run_status_index",
+		"905_drop_sys_cron_exec_failed_recent_index",
 	}
 	indexes := []string{
 		"idx_task_usage_hourly_workspace_agent_time",

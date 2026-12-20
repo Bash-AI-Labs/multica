@@ -497,7 +497,7 @@ func TestGitlabPullRequestStatsTimesOut(t *testing.T) {
 	}))
 	defer srv.Close()
 	started := time.Now()
-	_, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group", "repo", 7, "tok")
+	_, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group", "repo", 7, "tok", ValidationOptions{AllowPrivate: true})
 	if err == nil {
 		t.Fatal("stalled lookup returned no error")
 	}

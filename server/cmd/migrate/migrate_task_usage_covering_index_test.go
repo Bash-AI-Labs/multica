@@ -127,7 +127,7 @@ func TestTaskUsageCoveringIndexMigrationAndPlans(t *testing.T) {
 		}
 	}
 
-	const version = "838_task_usage_task_covering_idx"
+	const version = "843_task_usage_task_covering_idx"
 	const coveringIndex = "idx_task_usage_task_covering"
 	options := runOptions{
 		Direction:             "up",

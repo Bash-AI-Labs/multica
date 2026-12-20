@@ -37,7 +37,7 @@ func TestTaskUsageTaskIDIndexRetirement(t *testing.T) {
 		}
 	}
 
-	const version = "862_drop_redundant_task_usage_task_id_index"
+	const version = "867_drop_redundant_task_usage_task_id_index"
 	const index = "idx_task_usage_task_id"
 	options := runOptions{
 		Direction:             "up",

@@ -60,9 +60,9 @@ func TestAgentTaskQueueUnusedIndexRetirement(t *testing.T) {
 	}
 
 	versions := []string{
-		"901_drop_agent_task_queue_originator_user_id_index",
-		"902_drop_agent_task_queue_escalation_for_index",
-		"903_drop_agent_task_wakeup_terminal_index",
+		"906_drop_agent_task_queue_originator_user_id_index",
+		"907_drop_agent_task_queue_escalation_for_index",
+		"908_drop_agent_task_wakeup_terminal_index",
 	}
 	indexes := []string{
 		"agent_task_queue_originator_user_id_idx",

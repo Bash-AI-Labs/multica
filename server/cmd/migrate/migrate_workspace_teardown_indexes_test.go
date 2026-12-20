@@ -146,7 +146,7 @@ func TestWorkspaceTeardownIndexMigrationsAndPlans(t *testing.T) {
 		}
 	}()
 
-	versions := []string{"904_feedback_workspace_idx", "905_workspace_invitation_workspace_idx"}
+	versions := []string{"909_feedback_workspace_idx", "910_workspace_invitation_workspace_idx"}
 	newIndexes := []string{"idx_feedback_workspace", "idx_workspace_invitation_workspace"}
 	options := runOptions{
 		Direction:             "up",
