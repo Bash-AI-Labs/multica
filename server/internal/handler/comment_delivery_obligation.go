@@ -269,6 +269,18 @@ func (h *Handler) commentDeliveryActorAllowed(ctx context.Context, obligation db
 			}
 		}
 	case "system":
+	case "plugin":
+		// A trigger_agents comment runs with its installer's authority.
+		installation, err := h.Queries.GetWorkspacePluginInstallation(ctx, db.GetWorkspacePluginInstallationParams{WorkspaceID: obligation.WorkspaceID, ID: obligation.ActorID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if !effectiveUser.Valid || installation.InstalledBy != effectiveUser {
+			return false, nil
+		}
 	default:
 		return false, nil
 	}

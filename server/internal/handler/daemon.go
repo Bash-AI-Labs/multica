@@ -6237,19 +6237,8 @@ func (h *Handler) buildCoalescedCommentData(ctx context.Context, workspaceID pgt
 				data.ThreadID = ""
 			}
 		}
-		if comment.AuthorID.Valid {
-			switch comment.AuthorType {
-			case "agent":
-				if a, err := h.Queries.GetAgent(ctx, comment.AuthorID); err == nil {
-					data.AuthorName = a.Name
-				}
-			case "member":
-				if u, err := h.Queries.GetUser(ctx, comment.AuthorID); err == nil {
-					data.AuthorName = u.Name
-				}
-			case "plugin":
-				data.AuthorName = h.pluginAuthorName(ctx, comment)
-			}
+		if comment.AuthorID.Valid && comment.AuthorType == "plugin" {
+			data.AuthorName = h.pluginAuthorName(ctx, comment)
 		}
 		out = append(out, data)
 	}

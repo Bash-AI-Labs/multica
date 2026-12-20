@@ -319,14 +319,16 @@ func TestConnectVCSRejectsMetadataInstanceURL(t *testing.T) {
 	}
 }
 
-// An allowed instance that redirects the token check to a refused address is a
-// rejected address (400), not an unreachable instance (502).
+// The fork's restricted VCS client never follows redirects, so an instance that
+// redirects the token check to a refused address is never contacted there and
+// fails the check without storing a connection.
 func TestConnectVCSRejectsRedirectToForbiddenAddress(t *testing.T) {
 	t.Cleanup(allowLoopbackVCSInstances(t))
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://169.254.169.254/latest/meta-data", http.StatusFound)
 	}))
 	defer provider.Close()
+	withVCSPrivateURL(t, provider.URL)
 
 	withVCSBox(t)
 	t.Cleanup(func() { cleanupVCS(context.Background(), "") })
@@ -338,8 +340,8 @@ func TestConnectVCSRejectsRedirectToForbiddenAddress(t *testing.T) {
 	var resp struct {
 		Error string `json:"error"`
 	}
-	testutil.Call(t, testHandler.ConnectVCS, req).Want(http.StatusBadRequest).JSON(&resp)
-	if resp.Error != "instance_url is not a permitted provider address" {
+	testutil.Call(t, testHandler.ConnectVCS, req).Want(http.StatusBadGateway).JSON(&resp)
+	if resp.Error != "could not reach the provider instance" {
 		t.Fatalf("error = %q", resp.Error)
 	}
 	var count int

@@ -46,6 +46,14 @@ func (s *TaskService) attributionForAcceptedComment(ctx context.Context, accepte
 		facts.ParentOriginator = parent.OriginatorUserID
 		facts.ParentAccountable = parent.AccountableUserID
 	}
+	if accepted.ActorType == "plugin" && accepted.ActorID.Valid {
+		installation, err := s.Queries.GetWorkspacePluginInstallation(ctx, db.GetWorkspacePluginInstallationParams{WorkspaceID: accepted.WorkspaceID, ID: accepted.ActorID})
+		if err == nil {
+			facts.PluginInstaller = installation.InstalledBy
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return attribution.Result{}, fmt.Errorf("load accepted comment plugin installer: %w", err)
+		}
+	}
 	return attribution.ClassifyComment(facts, source), nil
 }
 
