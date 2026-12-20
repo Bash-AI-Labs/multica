@@ -138,11 +138,11 @@ func TestIssueDeleteLookupIndexesMigrationAndPlans(t *testing.T) {
 	}
 
 	versions := []string{
-		"838_task_supplement_capability_issue_idx",
-		"839_task_supplement_issue_idx",
-		"840_issue_unread_issue_idx",
-		"841_issue_child_event_child_idx",
-		"842_issue_child_event_parent_idx",
+		"839_task_supplement_capability_issue_idx",
+		"840_task_supplement_issue_idx",
+		"841_issue_unread_issue_idx",
+		"842_issue_child_event_child_idx",
+		"843_issue_child_event_parent_idx",
 	}
 	indexes := []string{
 		"idx_task_supplement_capability_issue",

@@ -98,7 +98,7 @@ func TestActivityLogStatusChangedIndexMigrationAndPlans(t *testing.T) {
 		t.Fatalf("rows before index = %d, want %d", got, wantRows)
 	}
 
-	const version = "837_activity_log_status_changed_idx"
+	const version = "838_activity_log_status_changed_idx"
 	const indexName = "idx_activity_log_status_changed"
 	options := runOptions{
 		Direction:             "up",

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const autopilotTriggerForeignKeysVersion = "911_drop_autopilot_trigger_foreign_keys"
+const autopilotTriggerForeignKeysVersion = "912_drop_autopilot_trigger_foreign_keys"
 
 // TestAutopilotTriggerForeignKeysMigration runs 906 against the 042/093 shape
 // of the three keys it retires, next to two keys it must leave alone.

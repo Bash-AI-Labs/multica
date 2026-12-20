@@ -29,9 +29,9 @@ func TestCommentDeliveryObligationIndexesMigrationAndPlans(t *testing.T) {
 	options := runOptions{
 		Direction: "up",
 		Files: realMigrationFiles(t, []string{
-			"853_comment_delivery_obligation",
-			"854_comment_delivery_obligation_unique_idx",
-			"855_comment_delivery_obligation_due_idx",
+			"854_comment_delivery_obligation",
+			"855_comment_delivery_obligation_unique_idx",
+			"856_comment_delivery_obligation_due_idx",
 		}, "up"),
 		SchemaMigrationsTable: schema + ".schema_migrations",
 		AdvisoryLockKey:       int64(rand.Uint64()&0x7fffffffffffffff) | 1,
@@ -67,8 +67,8 @@ func TestCommentDeliveryObligationIndexesMigrationAndPlans(t *testing.T) {
 	}
 
 	versions := []string{
-		"861_comment_delivery_obligation_workspace_issue_idx",
-		"862_comment_delivery_obligation_agent_idx",
+		"862_comment_delivery_obligation_workspace_issue_idx",
+		"863_comment_delivery_obligation_agent_idx",
 	}
 	const (
 		workspaceIssueIndex = "idx_comment_delivery_obligation_workspace_issue"

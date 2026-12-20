@@ -24,21 +24,21 @@ var titleSearchTrigramRetirements = []struct {
 	preferredDDL string
 }{
 	{
-		version:      "875_drop_issue_title_trgm_index",
+		version:      "876_drop_issue_title_trgm_index",
 		fallbackUp:   "138_issue_title_trgm_index",
 		fallback:     "idx_issue_title_trgm",
 		preferred:    issueTitleBigramIndex,
 		preferredDDL: `CREATE INDEX idx_issue_title_bigm ON issue USING gin (LOWER(title) %s)`,
 	},
 	{
-		version:      "876_drop_project_title_trgm_index",
+		version:      "877_drop_project_title_trgm_index",
 		fallbackUp:   "141_project_title_trgm_index",
 		fallback:     "idx_project_title_trgm",
 		preferred:    projectTitleBigramIndex,
 		preferredDDL: `CREATE INDEX idx_project_title_bigm ON project USING gin (LOWER(title) %s)`,
 	},
 	{
-		version:      "877_drop_project_description_trgm_index",
+		version:      "878_drop_project_description_trgm_index",
 		fallbackUp:   "142_project_description_trgm_index",
 		fallback:     "idx_project_description_trgm",
 		preferred:    projectDescriptionBigramIndex,

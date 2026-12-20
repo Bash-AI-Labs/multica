@@ -182,7 +182,7 @@ func TestInboxArchivedByIssueIndexMigrationAndPlans(t *testing.T) {
 		t.FailNow()
 	}
 
-	versions := []string{"878_inbox_archived_by_issue_idx"}
+	versions := []string{"879_inbox_archived_by_issue_idx"}
 	const newIndex = "idx_inbox_archived_by_issue"
 	options := runOptions{
 		Direction:             "up",

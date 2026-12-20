@@ -9,21 +9,21 @@ import (
 // The migrations that retire the legacy keys to "user" and to the parents only
 // workspace teardown deletes (MUL-11571), in the order they run.
 var userAndTeardownParentForeignKeyVersions = []string{
-	"941_drop_chat_session_user_foreign_key",
-	"942_drop_feedback_user_foreign_key",
-	"943_drop_github_installation_user_foreign_key",
-	"944_drop_lark_installation_user_foreign_key",
-	"945_drop_member_user_foreign_key",
-	"946_drop_notification_preference_user_foreign_key",
-	"947_drop_personal_access_token_user_foreign_key",
-	"948_drop_pinned_item_user_foreign_key",
-	"949_drop_skill_user_foreign_key",
-	"950_drop_task_token_user_foreign_key",
-	"951_drop_workspace_invitation_user_foreign_keys",
-	"952_drop_agent_user_foreign_keys",
-	"953_drop_agent_runtime_user_foreign_key",
-	"954_drop_agent_task_queue_autopilot_run_foreign_key",
-	"955_drop_squad_autopilot_run_and_pull_request_foreign_keys",
+	"942_drop_chat_session_user_foreign_key",
+	"943_drop_feedback_user_foreign_key",
+	"944_drop_github_installation_user_foreign_key",
+	"945_drop_lark_installation_user_foreign_key",
+	"946_drop_member_user_foreign_key",
+	"947_drop_notification_preference_user_foreign_key",
+	"948_drop_personal_access_token_user_foreign_key",
+	"949_drop_pinned_item_user_foreign_key",
+	"950_drop_skill_user_foreign_key",
+	"951_drop_task_token_user_foreign_key",
+	"952_drop_workspace_invitation_user_foreign_keys",
+	"953_drop_agent_user_foreign_keys",
+	"954_drop_agent_runtime_user_foreign_key",
+	"955_drop_agent_task_queue_autopilot_run_foreign_key",
+	"956_drop_squad_autopilot_run_and_pull_request_foreign_keys",
 }
 
 // TestUserAndTeardownParentForeignKeysMigration runs 936-950 against the

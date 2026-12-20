@@ -113,7 +113,7 @@ func TestIssueWakeupPRConflictsIndexMigrationAndPlans(t *testing.T) {
 	t.Logf("before index, merge:\n%s", explainAnalyze(t, ctx, pool, mergeQuery))
 	t.Logf("before index, sweep:\n%s", explainAnalyze(t, ctx, pool, sweepQuery))
 
-	const version = "825_issue_wakeup_pr_conflicts_index"
+	const version = "826_issue_wakeup_pr_conflicts_index"
 	options := runOptions{
 		Direction:             "up",
 		Files:                 realMigrationFiles(t, []string{version}, "up"),

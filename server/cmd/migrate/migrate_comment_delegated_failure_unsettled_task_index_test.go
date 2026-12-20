@@ -123,7 +123,7 @@ func TestCommentDelegatedFailureUnsettledTaskIndexMigrationAndPlans(t *testing.T
 	}
 	assertResults("before migration")
 
-	const version = "845_comment_delegated_failure_unsettled_task_idx"
+	const version = "846_comment_delegated_failure_unsettled_task_idx"
 	const taskIndex = "idx_comment_delegated_failure_unsettled_task"
 	options := runOptions{
 		Direction:             "up",
