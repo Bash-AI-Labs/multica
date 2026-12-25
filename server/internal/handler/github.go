@@ -2498,6 +2498,26 @@ func (h *Handler) triggerAgentForPRComment(ctx context.Context, installationID i
 				continue
 			}
 
+			// Each mirrored comment is a new top-level thread, so the per-thread
+			// pending-task index would admit one run per review comment. A run
+			// that has not started yet reads every new comment when claimed, so
+			// it covers this one too. A running task does not: it gets one
+			// follow-up run.
+			pending, err := h.Queries.HasPendingTaskForIssueAndAgent(ctx, db.HasPendingTaskForIssueAndAgentParams{
+				IssueID: issue.ID,
+				AgentID: issue.AssigneeID,
+				HeadSha: h.TaskService.ResolveIssueReviewSHAParam(ctx, issue.ID),
+			})
+			if err != nil {
+				slog.Warn("github: check pending task for pr review comment failed", "err", err, "issue_id", uuidToString(issue.ID))
+			} else if pending {
+				slog.Info("github: pr review comment covered by a pending run",
+					"issue_id", uuidToString(issue.ID),
+					"pr", prNumber,
+					"repo", repo.FullName,
+				)
+				continue
+			}
 			if _, err := h.TaskService.EnqueueTaskForIssue(ctx, issue, comment.ID); err != nil {
 				slog.Warn("github: enqueue task for pr review comment failed", "err", err, "issue_id", uuidToString(issue.ID))
 			} else {
