@@ -317,6 +317,16 @@ func (h *Handler) ReplayAutopilotDelivery(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Replays share their trigger's dispatch budget with live deliveries;
+	// the worker no longer paces anything itself.
+	slot := h.webhookDispatchSlot(r.Context(), original.TriggerID, true)
+	if slot.Full {
+		setRetryAfterHeader(w, slot.RetryAfter)
+		h.Metrics.RecordWebhookRateLimited("trigger_queue")
+		writeError(w, http.StatusTooManyRequests, "trigger dispatch queue is full")
+		return
+	}
+
 	contentType := ""
 	if original.ContentType.Valid {
 		contentType = original.ContentType.String
@@ -335,6 +345,7 @@ func (h *Handler) ReplayAutopilotDelivery(w http.ResponseWriter, r *http.Request
 		RawBody:                original.RawBody,
 		ReplayedFromDeliveryID: original.ID,
 		ReplayIdempotencyKey:   keyText,
+		AvailableAt:            webhookDispatchAt(slot.Delay),
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -354,7 +365,7 @@ func (h *Handler) ReplayAutopilotDelivery(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if h.WebhookDeliveryWorker != nil {
+	if slot.Delay <= 0 && h.WebhookDeliveryWorker != nil {
 		h.WebhookDeliveryWorker.Notify()
 	}
 	writeJSON(w, http.StatusAccepted, deliveryToResponse(replay, true))

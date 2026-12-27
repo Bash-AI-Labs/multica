@@ -63,6 +63,7 @@ function workspaceScoped(slug: string) {
     root: () => `${ws}/issues`,
     usage: () => `${ws}/usage`,
     memory: () => `${ws}/memory`,
+    composeIssue: (draftId: string) => `${ws}/compose/${encode(draftId)}`,
     issues: () => `${ws}/issues`,
     issueDetail: (ref: IssueRouteRef) => `${ws}/issues/${encode(ref)}`,
     // Opens the newest upload of the deliverable named `filename` on this

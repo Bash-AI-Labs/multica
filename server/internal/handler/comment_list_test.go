@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/testutil"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -84,7 +85,7 @@ func newCommentListFixture(t *testing.T) commentListFixture {
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	base := time.Now().UTC().Add(-1 * time.Hour).Truncate(time.Second)
@@ -376,7 +377,7 @@ func TestListComments_SummaryClipsContent(t *testing.T) {
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -468,7 +469,7 @@ func TestListComments_RootsOnlySummaryComposes(t *testing.T) {
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -638,7 +639,7 @@ func TestListComments_RecentRanksStaleThreadAheadIfRecentlyReplied(t *testing.T)
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	base := time.Now().UTC().Add(-1 * time.Hour).Truncate(time.Second)
@@ -765,7 +766,7 @@ func TestListComments_ThreadCursorStableUnderSameLastActivity(t *testing.T) {
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	ts := time.Now().UTC().Add(-30 * time.Minute).Truncate(time.Millisecond)
@@ -874,17 +875,44 @@ func TestListComments_FlagCombinationRules(t *testing.T) {
 			status: http.StatusBadRequest,
 		},
 		{
-			name: "before + before_id without recent rejected",
-			// Cursor without --recent used to fall through to the default /
-			// since path and silently return the full timeline (the gap Elon
-			// called out in the PR #2787 second review). The 400 here pins
-			// the documented "cursor scrolls within a recent window" rule.
+			name: "since + before + before_id without recent or thread+tail rejected",
 			query: (func() string {
 				v := url.Values{}
+				v.Set("since", time.Now().UTC().Add(-time.Hour).Format(time.RFC3339))
 				v.Set("before", time.Now().UTC().Format(time.RFC3339))
 				v.Set("before_id", uuid.NewString())
 				return v.Encode()
 			})(),
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "zero limit rejected",
+			query:  "limit=0",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "negative limit rejected",
+			query:  "limit=-5",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "limit + roots_only rejected",
+			query:  "limit=10&roots_only=true",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "limit + recent rejected",
+			query:  "limit=10&recent=3",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "limit + thread rejected",
+			query:  "limit=10&thread=" + fx.Root1,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "limit + since rejected",
+			query:  "limit=1&since=" + url.QueryEscape(time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)),
 			status: http.StatusBadRequest,
 		},
 		{
@@ -1509,7 +1537,7 @@ func TestCreateCommentPreservesDirectParent(t *testing.T) {
 		t.Fatalf("create issue: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM issue WHERE id = $1`, issueID)
+		testPool.Exec(context.Background(), testutil.DeleteIssueByID, issueID)
 	})
 
 	create := func(parentID, body string) CommentResponse {
