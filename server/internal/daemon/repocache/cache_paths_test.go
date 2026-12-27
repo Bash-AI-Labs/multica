@@ -8,6 +8,23 @@ import (
 	"testing"
 )
 
+func TestCacheStateRejectsInvalidWorkspaceIDs(t *testing.T) {
+	t.Parallel()
+	cache := New(t.TempDir(), testLogger())
+	for name, write := range map[string]func(string, bool) error{
+		"co-author": cache.WriteCoAuthoredByState,
+		"github":    cache.WriteGitHubEnabledState,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, workspaceID := range []string{"../outside", "nested/workspace", "/absolute"} {
+				if err := write(workspaceID, true); err == nil {
+					t.Errorf("writing state for %q must fail", workspaceID)
+				}
+			}
+		})
+	}
+}
+
 func TestBareDirNameBounded(t *testing.T) {
 	t.Parallel()
 	for _, repoURL := range []string{
