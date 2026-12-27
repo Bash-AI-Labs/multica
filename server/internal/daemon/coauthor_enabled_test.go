@@ -640,6 +640,7 @@ func TestRefreshWorkspaceReposPausesAndResumesManagedBotCoAuthor(t *testing.T) {
 	}
 
 	sourceRepo := t.TempDir()
+	t.Cleanup(repocache.TrustLocalRepositoryForTesting(sourceRepo))
 	runGit("init", "-q", sourceRepo)
 	runGit("-C", sourceRepo, "-c", "user.name=Init", "-c", "user.email=init@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "initial")
 

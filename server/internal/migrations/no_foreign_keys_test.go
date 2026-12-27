@@ -27,7 +27,7 @@ ORDER BY 1
 `
 
 // TestDatabaseHasNoForeignKeys checks that a fully migrated database has no
-// foreign key. The application owns every relationship: the delete paths clean
+// upstream foreign key. The application owns every upstream relationship: the delete paths clean
 // up the rows that name a deleted parent, and the writers lock the parent they
 // name (MUL-11569). The last legacy keys were dropped by migrations 993-1026
 // (MUL-11577); TestMigrationsNoForeignKeysOrCascades keeps new migrations from
@@ -49,14 +49,24 @@ func TestDatabaseHasNoForeignKeys(t *testing.T) {
 		t.Fatalf("list foreign keys: %v", err)
 	}
 	defer rows.Close()
+	expected := make(map[string]bool, len(forkForeignKeys))
+	for _, key := range forkForeignKeys {
+		expected[key] = true
+	}
 	for rows.Next() {
 		var key string
 		if err := rows.Scan(&key); err != nil {
 			t.Fatalf("scan foreign key: %v", err)
 		}
-		t.Errorf("the database has foreign key %s; enforce the relationship and its cleanup in application code instead", key)
+		if !expected[key] {
+			t.Errorf("the database has foreign key %s; enforce the relationship and its cleanup in application code instead", key)
+		}
+		delete(expected, key)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("list foreign keys: %v", err)
+	}
+	for key := range expected {
+		t.Errorf("the database is missing the applied fork foreign key %s", key)
 	}
 }

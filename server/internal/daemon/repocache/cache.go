@@ -2688,6 +2688,11 @@ func readAtomicStateFile(path string) (enabled, ok bool) {
 // precedence over per-worktree Managed Bot triggerer trailers so paused
 // workspaces never write personal emails into subsequent commits (MUL-11664).
 func (c *Cache) WriteGitHubEnabledState(workspaceID string, enabled bool) error {
+	if workspaceID != "" {
+		if _, err := workspaceCacheDir(c.root, workspaceID); err != nil {
+			return fmt.Errorf("invalid workspace ID: %w", err)
+		}
+	}
 	return writeAtomicStateFile(c.GitHubEnabledStatePath(workspaceID), githubEnabledStateFile+".*", enabled)
 }
 
@@ -2700,6 +2705,11 @@ func (c *Cache) WriteGitHubEnabledState(workspaceID string, enabled bool) error 
 // The write is atomic (temp file + rename) so a hook running concurrently
 // reads either the old value or the new one, never a half-written file.
 func (c *Cache) WriteCoAuthoredByState(workspaceID string, enabled bool) error {
+	if workspaceID != "" {
+		if _, err := workspaceCacheDir(c.root, workspaceID); err != nil {
+			return fmt.Errorf("invalid workspace ID: %w", err)
+		}
+	}
 	return writeAtomicStateFile(c.CoAuthoredByStatePath(workspaceID), coAuthoredByStateFile+".*", enabled)
 }
 

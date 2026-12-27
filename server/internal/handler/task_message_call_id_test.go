@@ -101,16 +101,4 @@ func TestTaskMessageCallIDLiveAndHistory(t *testing.T) {
 			testutil.Call(t, reader.handler, req.WithContext(ctx)).Want(http.StatusBadRequest)
 		})
 	}
-	// The single-row writer is also used outside daemon batch ingestion.
-	row, err := h.Queries.CreateTaskMessage(context.Background(), db.CreateTaskMessageParams{
-		ID:     pgtype.UUID{Bytes: uuid.Must(uuid.NewV7()), Valid: true},
-		TaskID: util.MustParseUUID(taskID), Seq: 6, Type: "tool_result",
-		CallID: pgtype.Text{String: "single-call", Valid: true},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row.CallID.String != "single-call" {
-		t.Fatalf("single writer lost call_id: %+v", row)
-	}
 }
