@@ -136,7 +136,7 @@ func TestLocalOpenPRAndUnlinkedActivityIndexMigrations(t *testing.T) {
 		t.Fatalf("fixture no longer reproduces the read of every workspace's unlinked activity:\n%s", plan)
 	}
 
-	versions := []string{"962_github_pr_local_open_workspace_index", "963_activity_log_unlinked_workspace_index"}
+	versions := []string{"968_github_pr_local_open_workspace_index", "969_activity_log_unlinked_workspace_index"}
 	newIndexes := []string{"idx_github_pull_request_local_open_workspace", "idx_activity_log_unlinked_workspace"}
 	options := runOptions{
 		Direction:             "up",

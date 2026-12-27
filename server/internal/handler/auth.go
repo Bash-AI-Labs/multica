@@ -1099,7 +1099,7 @@ func (h *Handler) LocalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenString, err := h.issueJWT(user)
+	tokenString, err := h.issueJWT(user, auth.SessionClientLoginToken)
 	if err != nil {
 		slog.Warn("local login failed", append(logger.RequestAttrs(r), "error", err, "email", email)...)
 		writeError(w, http.StatusInternalServerError, "failed to generate token")

@@ -79,7 +79,7 @@ func TestAgentActivityWindowIndexes(t *testing.T) {
 		}
 	}
 
-	const version = "982_agent_task_queue_agent_completed_activity_idx"
+	const version = "988_agent_task_queue_agent_completed_activity_idx"
 	const index = "idx_agent_task_queue_agent_completed_activity"
 	key := int64(rand.Uint64()&0x7fffffffffffffff) | 1
 	migrate := func(direction string) {

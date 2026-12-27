@@ -142,7 +142,7 @@ func TestActivityLogProjectFeedIndexMigrationAndPlans(t *testing.T) {
 	}
 	assertPages("before the index")
 
-	const version = "983_activity_log_project_feed_idx"
+	const version = "989_activity_log_project_feed_idx"
 	const indexName = "idx_activity_log_project_feed"
 	options := runOptions{
 		Direction:             "up",

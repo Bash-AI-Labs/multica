@@ -138,7 +138,7 @@ func TestIssueWakeupPRChecksIndexMigrationAndPlans(t *testing.T) {
 	t.Logf("before index:\n%s", explainAnalyze(t, ctx, pool, sweepQuery))
 
 	const (
-		version   = "951_issue_wakeup_pr_checks_index"
+		version   = "957_issue_wakeup_pr_checks_index"
 		indexName = "idx_issue_wakeup_pr_checks_issue"
 	)
 	options := runOptions{
