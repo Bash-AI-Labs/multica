@@ -406,10 +406,23 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 			args = append(args, "--usage-output-file", usageFile)
 		}
 	}
-	removeUsageFile := func() {
+	mcpFile := ""
+	removeRunFiles := func() {
 		if usageFile != "" {
 			_ = os.RemoveAll(filepath.Dir(usageFile))
 		}
+		cleanupMcpConfigTemp(mcpFile)
+	}
+	// A file, not inline JSON: the entries carry credentials, and argv is
+	// visible to other processes. Copilot adds these servers to the ones in
+	// ~/.copilot/mcp-config.json; it has no strict mode.
+	if hasManagedMcpConfig(opts.McpConfig) {
+		if mcpFile, err = writeMcpConfigToTemp(opts.McpConfig); err != nil {
+			cancel()
+			removeRunFiles()
+			return nil, fmt.Errorf("copilot: %w", err)
+		}
+		args = append(args, "--additional-mcp-config", "@"+mcpFile)
 	}
 	cmd, _, _ := b.cfg.commandAt(execName).execVia(runCtx, chooseCopilotInvocation, lookedUp, args, b.cfg.Logger)
 	hideAgentWindow(cmd)
@@ -423,13 +436,13 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
-		removeUsageFile()
+		removeRunFiles()
 		return nil, fmt.Errorf("copilot stdout pipe: %w", err)
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
-		removeUsageFile()
+		removeRunFiles()
 		return nil, fmt.Errorf("copilot stdin pipe: %w", err)
 	}
 	var closeStdinOnce sync.Once
@@ -440,7 +453,7 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 	if err := startOwnedProcessTree(cmd, b.cfg.Logger); err != nil {
 		closeStdin()
 		cancel()
-		removeUsageFile()
+		removeRunFiles()
 		return nil, fmt.Errorf("start copilot: %w", err)
 	}
 
@@ -464,7 +477,7 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 		defer cancel()
 		defer close(msgCh)
 		defer close(resCh)
-		defer removeUsageFile()
+		defer removeRunFiles()
 
 		startTime := time.Now()
 		seedModel := opts.Model
@@ -513,7 +526,7 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 			} else if !os.IsNotExist(err) {
 				b.cfg.Logger.Warn("copilot usage file unreadable", "error", err)
 			}
-			removeUsageFile()
+			removeRunFiles()
 		}
 		duration := time.Since(startTime)
 

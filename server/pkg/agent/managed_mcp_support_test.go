@@ -69,7 +69,7 @@ func TestLoadsManagedMcp(t *testing.T) {
 		{name: "omp runtime identity", provider: "omp", want: true},
 		{name: "droid refuses", provider: "droid", want: false},
 		{name: "amp refuses", provider: "amp", want: false},
-		{name: "copilot drops", provider: "copilot", want: false},
+		{name: "copilot loads", provider: "copilot", want: true},
 		{name: "antigravity at the MCP floor", provider: "antigravity", cfg: Config{BuiltinRuntime: true, CLIVersion: "1.5.31"}, want: true},
 		{name: "antigravity below the MCP floor", provider: "antigravity", cfg: Config{BuiltinRuntime: true, CLIVersion: "1.5.30"}, want: false},
 		{name: "antigravity with an unknown version", provider: "antigravity", cfg: Config{BuiltinRuntime: true}, want: false},

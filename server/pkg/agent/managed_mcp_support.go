@@ -13,6 +13,7 @@ var managedMcpSupport = map[string]bool{
 	"codearts":    true,
 	"codebuddy":   true,
 	"codex":       true,
+	"copilot":     true,
 	"cursor":      true,
 	"devin":       true,
 	"dim":         true,
@@ -35,7 +36,6 @@ var managedMcpSupport = map[string]bool{
 	"zcode":       true,
 
 	"amp":      false, // refuses to start with a managed set
-	"copilot":  false, // has no MCP channel; the set is dropped
 	"deveco":   false, // reads MCP only from DEVECO_CONFIG_CONTENT, not wired yet
 	"droid":    false, // refuses to start with a managed set
 	"muse":     false, // has no MCP channel; the set is dropped

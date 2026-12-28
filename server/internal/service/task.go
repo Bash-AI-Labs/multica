@@ -52,6 +52,9 @@ type TaskService struct {
 	Analytics analytics.Client
 	Metrics   *obsmetrics.BusinessMetrics
 	Wakeup    TaskWakeupNotifier
+	// PeopleReservedSlots is how many of a capped runtime's slots only runs
+	// started by a workspace member may take. Zero reserves none.
+	PeopleReservedSlots int
 	// TerminalWakeup pushes daemon:task_terminal to the daemon holding a task
 	// once the server moves it to a terminal state. Nil skips the hint; the
 	// daemon's status poll remains the correctness path.
@@ -4385,6 +4388,7 @@ func (s *TaskService) claimTask(ctx context.Context, agentID, runtimeID pgtype.U
 			outcome = claimOutcomeErrorCountRunning
 			return fmt.Errorf("get runtime concurrency cap: %w", err)
 		}
+		peopleOnly := false
 		if err == nil && runtimeCap.Valid {
 			runtimeRunning, err := qtx.CountActiveTasksByRuntime(ctx, claimRuntimeID)
 			if err != nil {
@@ -4396,6 +4400,11 @@ func (s *TaskService) claimTask(ctx context.Context, agentID, runtimeID pgtype.U
 				outcome = claimOutcomeRuntimeNoCapacity
 				return nil
 			}
+			// Other work always keeps at least one slot.
+			if shared := max(int64(runtimeCap.Int32)-int64(s.PeopleReservedSlots), 1); runtimeRunning >= shared {
+				peopleOnly = true
+				decisionDetail = claimDecisionDetail{running: runtimeRunning, maxConcurrent: shared}
+			}
 		}
 		countRunningMs = time.Since(t0).Milliseconds()
 
@@ -4405,11 +4414,15 @@ func (s *TaskService) claimTask(ctx context.Context, agentID, runtimeID pgtype.U
 			AgentID:          agentID,
 			RuntimeID:        claimRuntimeID,
 			PrepareLeaseSecs: prepareLeaseDuration.Seconds(),
+			PeopleOnly:       peopleOnly,
 		})
 		claimAgentMs = time.Since(t0).Milliseconds()
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				outcome = "no_tasks"
+				if peopleOnly {
+					outcome = claimOutcomeRuntimeNoCapacity
+				}
 				return nil
 			}
 			outcome = "error_claim"
@@ -4479,6 +4492,10 @@ func (s *TaskService) claimTask(ctx context.Context, agentID, runtimeID pgtype.U
 // the statement again (MUL-12282). Each pooled connection now plans it once;
 // either plan reads the queue one agent and runtime at a time.
 func (s *TaskService) listClaimCandidates(ctx context.Context, runtimeIDs []pgtype.UUID) ([]db.ListClaimCandidateAgentsRow, error) {
+	// Only the order depends on this, so a failure must not stop the claim.
+	if err := s.Queries.PromotePeopleTasks(ctx, runtimeIDs); err != nil {
+		slog.Warn("promote people's queued runs failed", "error", err)
+	}
 	if s.TxStarter == nil {
 		return s.Queries.ListClaimCandidateAgents(ctx, runtimeIDs)
 	}

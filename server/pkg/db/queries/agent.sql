@@ -1319,6 +1319,8 @@ WHERE id = (
     WHERE atq.agent_id = @agent_id
       AND atq.runtime_id = @runtime_id
       AND atq.status = 'queued'
+      -- Only runs moved ahead by PromotePeopleTasks may use reserved slots.
+      AND (NOT @people_only::boolean OR atq.fire_at < atq.created_at - interval '1 day')
       AND (atq.context->>'wakeup_id' IS NULL OR EXISTS (SELECT 1 FROM issue_wakeup w WHERE w.id=(atq.context->>'wakeup_id')::uuid AND w.disabled_at IS NULL AND w.revision=(atq.context->>'wakeup_revision')::bigint))
       AND EXISTS (
           SELECT 1
@@ -3131,6 +3133,25 @@ UPDATE agent_task_queue
 SET status = 'queued', fire_at = now()
 WHERE id IN (SELECT id FROM due WHERE issue_id IS NULL OR rn = 1)
 RETURNING *;
+
+-- name: PromotePeopleTasks :exec
+-- Moves queued runs a workspace member started (chat, comment, assignment)
+-- ahead of agent and scheduled work. Backdating fire_at changes only the claim
+-- rank, so priority levels still order people's runs among themselves and chat
+-- order is untouched. Mirrored GitHub comments are recorded as direct_human but
+-- their originator is the assigned agent, so the member check leaves them out.
+UPDATE agent_task_queue SET fire_at = created_at - interval '7 days'
+WHERE id IN (
+    SELECT t.id
+    FROM agent_task_queue t
+    JOIN agent a ON a.id = t.agent_id
+    JOIN member m ON m.user_id = t.originator_user_id AND m.workspace_id = a.workspace_id
+    WHERE t.runtime_id = ANY(@runtime_ids::uuid[])
+      AND t.status = 'queued'
+      AND t.originator_source = 'direct_human'
+      AND (t.fire_at IS NULL OR t.fire_at >= t.created_at - interval '1 day')
+    FOR UPDATE OF t SKIP LOCKED
+);
 
 -- name: ListClaimCandidateAgents :many
 -- Agents with queued work on any of the runtimes, in the order a poll should

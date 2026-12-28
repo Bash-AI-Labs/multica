@@ -126,3 +126,55 @@ func TestCopilotExecuteKeepsArgvForOlderCLI(t *testing.T) {
 		t.Fatalf("expected no usage, got %#v", result.Usage)
 	}
 }
+
+// Copilot gets the agent's MCP servers from a private file that is gone once
+// the run ends; the entries carry credentials, so they must not be on argv.
+func TestCopilotExecutePassesManagedMcpConfig(t *testing.T) {
+	t.Parallel()
+
+	const config = `{"mcpServers":{"docs":{"type":"http","url":"https://example.com/mcp","headers":{"Authorization":"Bearer s3cret"}}}}`
+	dir := t.TempDir()
+	argvPath, seenPath := filepath.Join(dir, "argv.txt"), filepath.Join(dir, "seen.json")
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$@" > %[1]q
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--additional-mcp-config" ]; then cat "${a#@}" > %[2]q; fi
+  prev="$a"
+done
+cat > /dev/null
+`, argvPath, seenPath) + copilotStreamTail
+
+	if result := runCopilotFakeWithConfig(t, script, Config{}, ExecOptions{McpConfig: []byte(config)}); result.Status != "completed" {
+		t.Fatalf("status = %q (%s), want completed", result.Status, result.Error)
+	}
+	if seen, err := os.ReadFile(seenPath); err != nil || string(seen) != config {
+		t.Fatalf("copilot read %q (%v), want %q", seen, err, config)
+	}
+	path := ""
+	for _, a := range readArgv(t, argvPath) {
+		if strings.Contains(a, "s3cret") {
+			t.Fatalf("argv leaks the credential: %s", a)
+		}
+		if strings.HasPrefix(a, "@") {
+			path = a[1:]
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("MCP config %q was left behind", path)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if result := runCopilotFakeWithConfig(t, script, Config{}, ExecOptions{McpConfig: []byte("null")}); result.Status != "completed" {
+		t.Fatalf("status = %q (%s), want completed", result.Status, result.Error)
+	}
+	if argv := strings.Join(readArgv(t, argvPath), " "); strings.Contains(argv, "--additional-mcp-config") {
+		t.Fatalf("an agent with no MCP configuration got the flag: %s", argv)
+	}
+}

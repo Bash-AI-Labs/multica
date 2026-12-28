@@ -824,6 +824,7 @@ func main() {
 	h.ReadSelector = dbreader.New(h.Queries, replica, readRecorder)
 	h.PRRefresh.SetReadSelector(h.ReadSelector)
 	h.TaskService.ReadSelector = h.ReadSelector
+	h.TaskService.PeopleReservedSlots = int(envNonNegativeInt32("MULTICA_RUNTIME_PEOPLE_RESERVED_SLOTS", 0))
 
 	// Reconciled race recoveries in the batched scheduler reuse the same
 	// daemon:register refresh the sync transition path publishes. Wired before
