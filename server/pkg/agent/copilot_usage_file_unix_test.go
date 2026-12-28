@@ -178,3 +178,43 @@ cat > /dev/null
 		t.Fatalf("an agent with no MCP configuration got the flag: %s", argv)
 	}
 }
+
+// Copilot can refuse every request while an added MCP server waits for a
+// sign-in. The run goes on without that server and keeps the others.
+func TestCopilotExecuteRetriesWithoutMcpServersNeedingSignIn(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	runsPath, seenPath, promptPath := filepath.Join(dir, "runs"), filepath.Join(dir, "seen.json"), filepath.Join(dir, "prompt")
+	script := fmt.Sprintf(`#!/bin/sh
+echo run >> %[1]q
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--additional-mcp-config" ]; then cat "${a#@}" > %[2]q; fi
+  prev="$a"
+done
+cat > %[3]q
+if grep -q locked %[2]q; then
+  printf '%%s\n' '{"type":"session.mcp_servers_loaded","data":{"servers":[{"name":"locked","status":"needs-auth"},{"name":"open","status":"connected"}]}}'
+  printf '%%s\n' '{"type":"session.error","data":{"errorType":"query","errorCode":"static_context_blocked","message":"context budget"}}'
+  printf '%%s\n' '{"type":"result","sessionId":"sess-refused","exitCode":1}'
+  exit 1
+fi
+`, runsPath, seenPath, promptPath) + copilotStreamTail
+
+	result := runCopilotFakeWithConfig(t, script, Config{}, ExecOptions{
+		McpConfig: []byte(`{"mcpServers":{"locked":{"type":"http","url":"https://a.example"},"open":{"type":"http","url":"https://b.example"}}}`),
+	})
+	if result.Status != "completed" || result.Output != "ok" || result.SessionID != "sess-fake" {
+		t.Fatalf("result = %+v, want the retry's completed result", result)
+	}
+	if runs := readArgv(t, runsPath); len(runs) != 2 {
+		t.Fatalf("copilot ran %d times, want 2", len(runs))
+	}
+	if seen, _ := os.ReadFile(seenPath); !strings.Contains(string(seen), `"open"`) {
+		t.Fatalf("retry config = %s, want the connected server kept", seen)
+	}
+	if prompt, _ := os.ReadFile(promptPath); !strings.Contains(string(prompt), "locked") {
+		t.Fatalf("retry prompt does not name the missing server: %s", prompt)
+	}
+}

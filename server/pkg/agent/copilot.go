@@ -48,6 +48,11 @@ type copilotEventState struct {
 	// sawResult records that the terminal "result" event arrived, i.e. the CLI
 	// consumed the whole stdin prompt and ran to completion.
 	sawResult bool
+	// mcpNeedsAuth names the MCP servers waiting for a sign-in, and
+	// contextBlocked records Copilot refusing the first request; see
+	// withoutMcpServers.
+	mcpNeedsAuth   []string
+	contextBlocked bool
 
 	// Token usage arrives from up to four sources, so each is accumulated
 	// separately and resolved once at the end by resolveUsage.
@@ -337,7 +342,24 @@ func handleCopilotEvent(evt copilotEvent, st *copilotEventState) []Message {
 		if err := json.Unmarshal(evt.Data, &se); err == nil {
 			st.finalStatus = "failed"
 			st.finalError = se.Message
+			st.contextBlocked = se.ErrorCode == "static_context_blocked"
 			msgs = append(msgs, Message{Type: MessageLog, Level: "error", Content: se.Message})
+		}
+
+	case "session.mcp_servers_loaded":
+		var loaded struct {
+			Servers []struct {
+				Name   string `json:"name"`
+				Status string `json:"status"`
+			} `json:"servers"`
+		}
+		if err := json.Unmarshal(evt.Data, &loaded); err == nil {
+			st.mcpNeedsAuth = nil
+			for _, server := range loaded.Servers {
+				if server.Status == "needs-auth" {
+					st.mcpNeedsAuth = append(st.mcpNeedsAuth, server.Name)
+				}
+			}
 		}
 
 	case "session.warning":
@@ -563,6 +585,24 @@ func (b *copilotBackend) Execute(ctx context.Context, prompt string, opts ExecOp
 
 		b.cfg.Logger.Info("copilot finished", "pid", cmd.Process.Pid, "status", st.finalStatus, "duration", duration.Round(time.Millisecond).String())
 
+		if st.contextBlocked && st.output.Len() == 0 && runCtx.Err() == nil {
+			if config, removed := withoutMcpServers(opts.McpConfig, st.mcpNeedsAuth); len(removed) > 0 {
+				names := strings.Join(removed, ", ")
+				b.cfg.Logger.Warn("copilot refused the run while MCP servers need sign-in; retrying without them", "servers", names)
+				retryOpts := opts
+				retryOpts.McpConfig = config
+				retry, err := b.Execute(ctx, prompt+"\n\nThese MCP servers need a sign-in and are not available in this run: "+names+". If the task needs them, say so in your reply.", retryOpts)
+				if err == nil {
+					for m := range retry.Messages {
+						trySend(msgCh, m)
+					}
+					resCh <- <-retry.Result
+					return
+				}
+				b.cfg.Logger.Warn("copilot retry without MCP servers failed to start", "error", err)
+			}
+		}
+
 		usage := st.resolveUsage()
 		// A run that produced output but no tokens is a silent billing hole:
 		// the daemon skips reporting empty usage, so nothing surfaces anywhere
@@ -722,6 +762,7 @@ type copilotReasoning struct {
 // copilotSessionError is data payload for "session.error".
 type copilotSessionError struct {
 	ErrorType string `json:"errorType"`
+	ErrorCode string `json:"errorCode"`
 	Message   string `json:"message"`
 }
 
@@ -786,6 +827,31 @@ func copilotUsageFileSupported(cfg Config) bool {
 	version, err := parseSemver(cfg.CLIVersion)
 	floor, _ := parseSemver(copilotUsageFileMinVersion)
 	return err == nil && !version.lessThan(floor)
+}
+
+// withoutMcpServers returns the managed MCP config without the named servers,
+// and the names it removed. With some models (seen with gemini-4-neon on
+// Copilot CLI 1.0.129) Copilot refuses every request with
+// static_context_blocked while a server passed by --additional-mcp-config is
+// waiting for a sign-in, so one expired login would stop the agent entirely.
+func withoutMcpServers(raw json.RawMessage, names []string) (json.RawMessage, []string) {
+	var config map[string]json.RawMessage
+	var servers map[string]json.RawMessage
+	if len(names) == 0 || json.Unmarshal(raw, &config) != nil || json.Unmarshal(config["mcpServers"], &servers) != nil {
+		return raw, nil
+	}
+	var removed []string
+	for _, name := range names {
+		if _, ok := servers[name]; ok {
+			delete(servers, name)
+			removed = append(removed, name)
+		}
+	}
+	if len(removed) == 0 {
+		return raw, nil
+	}
+	config["mcpServers"] = mustMarshalRaw(servers)
+	return mustMarshalRaw(config), removed
 }
 
 // buildCopilotArgs assembles the argv for a one-shot copilot invocation.
